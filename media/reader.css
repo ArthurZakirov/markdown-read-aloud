@@ -408,7 +408,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-off
 #manual-stage {
   flex: 1;
   min-height: 0;
-  margin: 4vh 5vw 2vh;
+  margin: var(--manual-top-offset, 4vh) 5vw 2vh;
 }
 
 #manual-sentence {
@@ -425,4 +425,20 @@ input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-off
   width: auto;
   padding: 0 0.5rem;
   font-size: 0.78rem;
+}
+
+.camera-view #manual-view:not([hidden]) {
+  background: #000;
+}
+
+.camera-view #bar,
+.camera-view #manual-tools {
+  display: none;
+}
+
+.camera-view #manual-view:not([hidden]) #manual-stage {
+  flex: 0 0 min(9rem, 22vh);
+  width: min(27rem, 90vw);
+  margin: var(--manual-top-offset, 4vh) auto 0;
+  text-align: center;
 }

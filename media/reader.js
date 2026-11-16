@@ -126,7 +126,7 @@
         <div id="manual-tools">
           <label>Text size <input id="manual-size" type="range" min="24" max="160" value="72"></label>
           <label>Top offset <input id="manual-offset" type="range" min="0" max="35" value="4"></label>
-          <button id="manual-fullscreen">Fullscreen</button>
+          <button id="manual-fullscreen" title="Toggle Camera View (Control+Option+F)">Camera View</button>
           <span id="manual-progress"></span>
           <span id="manual-status" role="status"></span>
         </div>
@@ -488,7 +488,7 @@
     if (manual) {
       stopManual();
       loadGen++;
-      if (document.fullscreenElement === $('manual-view')) void document.exitFullscreen();
+      post({ type: 'exitCameraView' });
     } else {
       doStop();
       loadGen++;
@@ -1076,17 +1076,13 @@
     $('manual-toggle').onclick = () => setManual(!manual);
     $('manual-size').oninput = fitManualSentence;
     $('manual-offset').oninput = () => {
-      $('manual-stage').style.marginTop = $('manual-offset').value + 'vh';
+      $('manual-stage').style.setProperty('--manual-top-offset', $('manual-offset').value + 'vh');
       fitManualSentence();
     };
-    $('manual-fullscreen').onclick = async () => {
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await $('manual-view').requestFullscreen();
-      } catch (_) {
-        $('manual-status').textContent = 'Use View → Appearance → Zen Mode for fullscreen.';
-      }
+    $('manual-fullscreen').onclick = () => {
+      closePops();
       $('manual-view').focus();
+      post({ type: 'toggleCameraView' });
     };
     new ResizeObserver(fitManualSentence).observe($('manual-stage'));
     document.querySelectorAll('[data-act]').forEach((el) => el.onclick = () => {
@@ -1166,6 +1162,17 @@
 
     document.addEventListener('keydown', (e) => {
       if (manual) {
+        if (e.code === 'KeyF' && e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
+          e.preventDefault();
+          if (!e.repeat) $('manual-fullscreen').click();
+          return;
+        }
+        if (e.key === 'Escape' && document.body.classList.contains('camera-view')) {
+          e.preventDefault();
+          e.stopPropagation();
+          post({ type: 'exitCameraView' });
+          return;
+        }
         if (e.key === 'Escape' && openPopInfo) { closePops(true); return; }
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         if (e.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
@@ -1213,6 +1220,11 @@
   window.addEventListener('message', (e) => {
     const m = e.data; if (!m) return;
     switch (m.type) {
+      case 'cameraView':
+        document.body.classList.toggle('camera-view', m.enabled);
+        fitManualSentence();
+        if (manual) $('manual-view').focus();
+        break;
       case 'load': onLoad(m); break;
       case 'update': onUpdate(m); break;
       case 'audio': onAudio(m); break;

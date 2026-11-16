@@ -110,6 +110,9 @@ export class PlayerPanel {
 
   private generation = 0; // bumped on voice/lang/gender change to discard stale synths
   private manualMode = false;
+  private cameraView = false;
+  private cameraViewTransition = false;
+  private cameraViewMaximizedGroup = false;
   private hadSuccess = false; // have we ever gotten audio from Edge this session?
   private edgeFellBack = false; // system voices only because Edge was unreachable
 
@@ -257,6 +260,36 @@ export class PlayerPanel {
     this.post({ type: 'control', action });
   }
 
+  private async setCameraView(enabled: boolean) {
+    if (this.cameraViewTransition || this.cameraView === enabled) return;
+    this.cameraViewTransition = true;
+    try {
+      if (enabled) {
+        // The webview iframe lacks fullscreen permission. The workbench owns
+        // fullscreen and hiding its chrome, while the webview owns the prompt.
+        this.panel.reveal(this.panel.viewColumn);
+        await vscode.commands.executeCommand('workbench.action.exitZenMode');
+        if (vscode.window.tabGroups.all.length > 1) {
+          await vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup');
+          this.cameraViewMaximizedGroup = true;
+        }
+        await vscode.commands.executeCommand('workbench.action.toggleZenMode');
+      } else {
+        await vscode.commands.executeCommand('workbench.action.exitZenMode');
+        if (this.cameraViewMaximizedGroup) {
+          await vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup');
+          this.cameraViewMaximizedGroup = false;
+        }
+      }
+      this.cameraView = enabled;
+      this.post({ type: 'cameraView', enabled });
+    } catch {
+      void vscode.window.showWarningMessage('Read Aloud could not switch Camera View.');
+    } finally {
+      this.cameraViewTransition = false;
+    }
+  }
+
   // ---- message handling ----------------------------------------------------
 
   private async onMessage(m: any) {
@@ -266,6 +299,12 @@ export class PlayerPanel {
         // by VS Code); later ones mean the webview iframe was reloaded — re-send.
         this.readyCount++;
         if (this.readyCount > 1 && this.lastLoad) this.post(this.lastLoad);
+        break;
+      case 'toggleCameraView':
+        if (this.manualMode && this.panel.active) await this.setCameraView(!this.cameraView);
+        break;
+      case 'exitCameraView':
+        await this.setCameraView(false);
         break;
       case 'manualMode':
         this.manualMode = m.enabled === true;
@@ -771,6 +810,7 @@ export class PlayerPanel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.cameraView) void this.setCameraView(false);
     if (this.updateTimer) clearTimeout(this.updateTimer);
     PlayerPanel.current = undefined;
     PlayerPanel.status?.hide();
