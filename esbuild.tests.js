@@ -22,6 +22,7 @@ esbuild
     platform: 'node',
     target: 'node20',
     format: 'cjs',
+    external: ['jsdom'],
     sourcemap: 'inline',
     logLevel: 'warning',
   })

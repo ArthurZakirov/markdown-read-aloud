@@ -10,6 +10,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));
 
   reg('markdownReadAloud.readDocument', (uriArg?: vscode.Uri) => readDocument(context, uriArg));
+  reg('markdownReadAloud.record', () => readDocument(context, undefined, true));
   reg('markdownReadAloud.readFromCursor', () => readFromCursor(context));
   reg('markdownReadAloud.readSelection', () => readSelection(context));
   reg('markdownReadAloud.stop', () => PlayerPanel.current?.control('stop'));
@@ -61,7 +62,7 @@ async function resolveDocument(uriArg?: vscode.Uri): Promise<vscode.TextDocument
   return undefined;
 }
 
-async function readDocument(context: vscode.ExtensionContext, uriArg?: vscode.Uri) {
+async function readDocument(context: vscode.ExtensionContext, uriArg?: vscode.Uri, manual = false) {
   const doc = await resolveDocument(uriArg);
   if (!doc) return;
   const source = doc.getText();
@@ -69,7 +70,7 @@ async function readDocument(context: vscode.ExtensionContext, uriArg?: vscode.Ur
     vscode.window.showInformationMessage(vscode.l10n.t('Read Aloud: nothing readable found in this document.'));
     return;
   }
-  PlayerPanel.show(context).open(source, titleFor(doc.uri), { docUri: doc.uri });
+  PlayerPanel.show(context).open(source, titleFor(doc.uri), { docUri: doc.uri, manual });
 }
 
 async function readFromCursor(context: vscode.ExtensionContext) {

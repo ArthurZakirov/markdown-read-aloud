@@ -1,21 +1,21 @@
 {
-  "name": "markdown-read-aloud",
-  "displayName": "Markdown Read Aloud — Free Neural Text-to-Speech",
+  "name": "markdown-read-aloud-recording",
+  "displayName": "Markdown Read Aloud — Recording",
   "description": "Read Markdown files aloud with free, high-quality neural voices — no API key, no sign-up. Text-to-speech (TTS) with automatic language detection across 75 languages, live 0.5×–2.5× speed, read from cursor/selection/heading, and sentence highlighting. Great for proofreading and listening to docs and READMEs.",
   "version": "1.19.1",
-  "publisher": "RobinReiche",
+  "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Robin-Reiche/markdown-read-aloud"
+    "url": "https://github.com/ArthurZakirov/markdown-read-aloud"
   },
   "bugs": {
-    "url": "https://github.com/Robin-Reiche/markdown-read-aloud/issues"
+    "url": "https://github.com/ArthurZakirov/markdown-read-aloud/issues"
   },
   "sponsor": {
     "url": "https://ko-fi.com/robinreiche"
   },
-  "homepage": "https://github.com/Robin-Reiche/markdown-read-aloud#readme",
+  "homepage": "https://github.com/ArthurZakirov/markdown-read-aloud#readme",
   "qna": "marketplace",
   "engines": {
     "vscode": "^1.90.0"
@@ -73,6 +73,10 @@
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "markdownReadAloud.record",
+        "title": "Read Aloud: Open Manual Sentence Mode"
+      },
       {
         "command": "markdownReadAloud.readDocument",
         "title": "%cmd.readDocument.title%",
@@ -340,12 +344,14 @@
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/inter": "^5.2.8",
     "@fontsource/literata": "^5.2.8",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^20.14.0",
     "@types/vscode": "^1.90.0",
     "@vscode/l10n-dev": "^0.0.35",
     "@vscode/vsce": "^3.9.2",
     "esbuild": "^0.25.12",
     "flag-icons": "^7.5.0",
+    "jsdom": "^31.0.1",
     "pngjs": "^7.0.0",
     "svgo": "^4.0.1",
     "typescript": "^5.5.0"

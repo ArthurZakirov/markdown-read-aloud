@@ -67,6 +67,11 @@
   const requested = new Set();
   let waitingFor = -1;
   const PREFETCH = 2;
+  let manual = false;
+  let manualAdvanced = false;
+  let manualAudio = null;
+  let manualRequest = null;
+  let manualUrl = null;
   let rovingEl = null;      // roving tabindex target among segments
 
   /* ---------------- icons ---------------- */
@@ -110,12 +115,23 @@
           <div class="doc-title" id="doctitle">${esc(L.title)}</div>
           <div class="meta"><span id="pos"></span><span class="dot"></span><span id="eta"></span><span class="dot"></span><span class="chip" id="curlang">EN</span></div>
         </div>
+        <button class="btn" id="manual-toggle" aria-pressed="false">Manual Sentence Mode</button>
         <button id="speed-btn" aria-haspopup="true" aria-expanded="false" title="${esc(L.speed)}" aria-label="${esc(L.speed)}">1.0×</button>
         <div class="vol"><button class="ico-btn" id="mute" title="${esc(L.mute)}" aria-label="${esc(L.mute)}">${SPK}</button><input type="range" id="volume" min="0" max="1" step="0.05" value="1" aria-label="${esc(L.volume)}"></div>
         <button class="btn" data-act="edit" title="${esc(L.edit)}" aria-label="${esc(L.edit)}">${I.edit}</button>
         <button class="btn" data-act="gear" title="${esc(L.settings)}" aria-haspopup="true" aria-label="${esc(L.settings)}" aria-expanded="false">${I.gear}</button>
         <div class="progress" id="progress" role="slider" tabindex="0" aria-label="${esc(L.progress)}" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><i id="prog"></i></div>
       </div></header>
+      <section id="manual-view" hidden tabindex="-1" aria-label="Manual Sentence Mode">
+        <div id="manual-tools">
+          <label>Text size <input id="manual-size" type="range" min="24" max="160" value="72"></label>
+          <label>Top offset <input id="manual-offset" type="range" min="0" max="35" value="4"></label>
+          <button id="manual-fullscreen">Fullscreen</button>
+          <span id="manual-progress"></span>
+          <span id="manual-status" role="status"></span>
+        </div>
+        <div id="manual-stage"><div id="manual-sentence" aria-live="polite"></div></div>
+      </section>
       <div id="reader-wrap">
         <article id="reader" data-font="serif" data-comfort="cozy">
           <div id="empty-note">${esc(L.nothingToRead)}</div>
@@ -387,6 +403,110 @@
   function sectionMinutes(h) { let w = 0; sectionEls(h).forEach((e) => { if (e.tagName !== 'PRE') w += (e.textContent.match(/\S+/g) || []).length; }); return w ? Math.max(1, Math.round(w / 200)) : 0; }
 
   /* ---------------- playback (host-synthesized audio, with browser fallback) ---------------- */
+  function fitManualSentence() {
+    if (!manual) return;
+    const stage = $('manual-stage');
+    const sentence = $('manual-sentence');
+    let size = Number($('manual-size').value);
+    sentence.style.fontSize = size + 'px';
+    while (sentence.offsetHeight > stage.clientHeight && size > 1) {
+      size = Math.max(1, Math.floor(size * 0.9));
+      sentence.style.fontSize = size + 'px';
+    }
+  }
+
+  function renderManual() {
+    const seg = SEGMENTS[state.idx];
+    $('manual-sentence').textContent = seg ? seg.text : L.nothingToRead;
+    $('manual-progress').textContent = (seg ? state.idx + 1 : 0) + ' / ' + SEGMENTS.length;
+    fitManualSentence();
+  }
+
+  function stopManual(message = '') {
+    // Invalidate callbacks before cancelling engines, which can report cancellation.
+    manualRequest = null;
+    ++speakSeq;
+    if (manualAudio) {
+      const old = manualAudio;
+      manualAudio = null;
+      old.pause();
+      old.removeAttribute('src');
+    }
+    if (manualUrl) URL.revokeObjectURL(manualUrl);
+    manualUrl = null;
+    if (state.engine === 'browser') speechSynthesis.cancel();
+    setPlaying(false);
+    $('manual-sentence').classList.remove('manual-speaking');
+    $('manual-status').textContent = message;
+  }
+
+  function playManual(i) {
+    if (!SEGMENTS[i]) return;
+    stopManual();
+    state.idx = i;
+    renderManual();
+    setPlaying(true);
+    if (state.engine === 'browser') {
+      speak(i);
+      return;
+    }
+    // The host keeps its engine/voice-aware cache. Only this request may start audio.
+    manualRequest = ++loadGen;
+    post({ type: 'synth', id: i, gen: manualRequest, text: SEGMENTS[i].text, manual: true });
+  }
+
+  function stepManual(delta) {
+    const i = !manualAdvanced && delta === 1 ? 0 : state.idx + delta;
+    if (SEGMENTS[i]) {
+      if (delta === 1) manualAdvanced = true;
+      playManual(i);
+    } else if (state.playing) stopManual();
+  }
+
+  function startManualAudio(m) {
+    if (manualRequest === null || m.gen !== manualRequest || m.id !== state.idx) return;
+    manualRequest = null;
+    const player = new Audio();
+    manualAudio = player;
+    manualUrl = URL.createObjectURL(new Blob([m.bytes], { type: m.mime || 'audio/mpeg' }));
+    const finish = (error) => {
+      if (manualAudio === player) stopManual(error);
+    };
+    player.addEventListener('playing', () => {
+      if (manualAudio === player) $('manual-sentence').classList.add('manual-speaking');
+    });
+    player.addEventListener('ended', () => finish(''));
+    player.addEventListener('error', () => finish('Playback failed. Press Numpad 0 to retry.'));
+    player.src = manualUrl;
+    player.playbackRate = state.rate;
+    player.volume = state.muted ? 0 : state.volume;
+    player.play().catch(() => finish('Playback failed. Press Numpad 0 to retry.'));
+  }
+
+  function setManual(enabled) {
+    if (enabled === manual) return;
+    if (manual) {
+      stopManual();
+      loadGen++;
+      if (document.fullscreenElement === $('manual-view')) void document.exitFullscreen();
+    } else {
+      doStop();
+      loadGen++;
+      clearAudioCache();
+      hideResumePill();
+      manualAdvanced = false;
+    }
+    manual = enabled;
+    post({ type: 'manualMode', enabled });
+    document.body.classList.toggle('manual-mode', manual);
+    $('manual-view').hidden = !manual;
+    $('manual-toggle').setAttribute('aria-pressed', String(manual));
+    if (manual) {
+      renderManual();
+      $('manual-view').focus();
+    }
+  }
+
   function setPlaying(p) {
     if (state.playing === p) { setPlayIcon(); return; }
     state.playing = p;
@@ -396,6 +516,7 @@
     if (!p) sendPosition(true);
   }
   function activate(i) {
+    if (manual) { renderManual(); return; }
     SEGMENTS.forEach((s) => s.el.classList.remove('speaking'));
     const seg = SEGMENTS[i]; if (!seg) return;
     ensureVisible(seg.el);
@@ -425,6 +546,7 @@
   }
   function stopAudioEl() { audio.pause(); audio.removeAttribute('src'); }
   function playAt(i) {
+    if (manual) { playManual(i); return; }
     if (!SEGMENTS.length) return;
     if (i < 0) i = 0;
     if (i >= SEGMENTS.length) { finishAll(); return; }
@@ -450,6 +572,7 @@
     requested.add(i); post({ type:'synth', id:i, gen: loadGen, text: SEGMENTS[i].text });
   }
   function onAudio(m) {
+    if (manual) { startManualAudio(m); return; }
     if (typeof m.gen === 'number' && m.gen !== loadGen) return;
     requested.delete(m.id);
     if (m.locale) localeById.set(m.id, m.locale);
@@ -461,11 +584,18 @@
     if (state.playing && state.idx === m.id && waitingFor === m.id) { waitingFor = -1; startAudio(url); }
   }
   function onAudioError(m) {
+    if (manual) {
+      if (manualRequest !== null && m.gen === manualRequest && m.id === state.idx) {
+        stopManual(m.message || 'Synthesis failed. Press Numpad 0 to retry.');
+      }
+      return;
+    }
     if (typeof m.gen === 'number' && m.gen !== loadGen) return;
     requested.delete(m.id);
     if (state.playing && state.idx === m.id) advance();
   }
   function doPlay() {
+    if (manual) { stepManual(0); return; }
     if (!SEGMENTS.length) return;
     if (state.ended) { state.ended = false; playAt(0); return; }
     setPlaying(true);
@@ -474,9 +604,10 @@
       else playAt(state.idx);
     } else { if (speechSynthesis.paused && speechSynthesis.speaking) speechSynthesis.resume(); else speak(state.idx); }
   }
-  function doPause() { setPlaying(false); if (state.engine !== 'browser') audio.pause(); else speechSynthesis.pause(); }
+  function doPause() { if (manual) { stopManual(); return; } setPlaying(false); if (state.engine !== 'browser') audio.pause(); else speechSynthesis.pause(); }
   function togglePlay() { state.playing ? doPause() : doPlay(); }
   function doStop() {
+    if (manual) { stopManual(); return; }
     setPlaying(false);
     if (state.engine !== 'browser') stopAudioEl(); else speechSynthesis.cancel();
     state.idx = 0; state.ended = false; waitingFor = -1;
@@ -552,8 +683,8 @@
   let speakSeq = 0, synthFails = 0, firstFailIdx = -1;
   function speak(i) {
     if (i >= SEGMENTS.length) { finishAll(); return; }
-    speechSynthesis.cancel();
     const seq = ++speakSeq;
+    speechSynthesis.cancel();
     activate(i);
     const wait = waitForVoices();
     if (wait) {
@@ -567,15 +698,26 @@
       // Chromium then picks a voice by the app locale (VS Code's display language).
       // Playback pauses here, so each warning answers one press of play.
       const lang = vu && vu.locale ? tagBase(vu.locale) : tagBase(synthBaseLang(i));
-      setPlaying(false);
+      if (manual) stopManual('No system voice available for this sentence.');
+      else setPlaying(false);
       post({ type: 'noSystemVoice', lang, anyVoices: vs.length > 0 });
       return;
     }
     const u = new SpeechSynthesisUtterance(SEGMENTS[i].text);
     u.rate = Math.min(2.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
     u.voice = v; u.lang = v.lang;
-    u.onend = () => { synthFails = 0; if (state.playing && state.idx === i) advance(); };
+    u.onstart = () => {
+      if (manual && seq === speakSeq) $('manual-sentence').classList.add('manual-speaking');
+    };
+    u.onend = () => {
+      if (seq !== speakSeq || !(state.playing && state.idx === i)) return;
+      synthFails = 0;
+      if (manual) stopManual();
+      else advance();
+    };
     u.onerror = (e) => {
+      if (seq !== speakSeq) return;
+      if (manual) { stopManual('Speech failed. Press Numpad 0 to retry.'); return; }
       // speak(), stop and restartUtterance() cancel the previous utterance, which reports
       // 'interrupted' or 'canceled'. That is not a failure.
       // A cancel between two failures also means they were not in a row.
@@ -591,6 +733,7 @@
     speechSynthesis.speak(u);
   }
   function restartUtterance() {
+    if (manual) return;
     if (state.engine === 'browser' && state.playing && speechSynthesis.speaking) { speechSynthesis.cancel(); speak(state.idx); }
   }
   function clearAudioCache() { for (const u of urlCache.values()) URL.revokeObjectURL(u); urlCache.clear(); localeById.clear(); requested.clear(); waitingFor = -1; }
@@ -811,9 +954,10 @@
       v.title = L.volume + ' ' + pct;
     }
   }
-  function applyVolume() { audio.volume = state.muted ? 0 : state.volume; const v = $('volume'); if (v) v.value = String(state.volume); updateMuteUI(); }
+  function applyVolume() { audio.volume = state.muted ? 0 : state.volume; if (manualAudio) manualAudio.volume = audio.volume; const v = $('volume'); if (v) v.value = String(state.volume); updateMuteUI(); }
   function applyRate() {
     audio.playbackRate = state.rate;
+    if (manualAudio) manualAudio.playbackRate = state.rate;
     const r = $('rate'); if (r) { r.value = String(state.rate); r.setAttribute('aria-valuetext', fmtRate(state.rate)); }
     const rv = $('ratev'); if (rv) rv.textContent = fmtRate(state.rate);
     const sb = $('speed-btn'); if (sb) { sb.textContent = fmtRate(state.rate); sb.classList.toggle('on', Math.abs(state.rate - 1) > 0.001); }
@@ -929,6 +1073,22 @@
 
   /* ---------------- bindings ---------------- */
   function bindChrome() {
+    $('manual-toggle').onclick = () => setManual(!manual);
+    $('manual-size').oninput = fitManualSentence;
+    $('manual-offset').oninput = () => {
+      $('manual-stage').style.marginTop = $('manual-offset').value + 'vh';
+      fitManualSentence();
+    };
+    $('manual-fullscreen').onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await $('manual-view').requestFullscreen();
+      } catch (_) {
+        $('manual-status').textContent = 'Use View → Appearance → Zen Mode for fullscreen.';
+      }
+      $('manual-view').focus();
+    };
+    new ResizeObserver(fitManualSentence).observe($('manual-stage'));
     document.querySelectorAll('[data-act]').forEach((el) => el.onclick = () => {
       const a = el.dataset.act;
       if (a === 'toggle') togglePlay();
@@ -1005,6 +1165,16 @@
     bindProgress();
 
     document.addEventListener('keydown', (e) => {
+      if (manual) {
+        if (e.key === 'Escape' && openPopInfo) { closePops(true); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (e.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+        const delta = { Space: 1, NumpadEnter: -1, Numpad0: 0 }[e.code];
+        if (typeof delta !== 'number') return;
+        e.preventDefault();
+        if (!e.repeat) stepManual(delta);
+        return;
+      }
       // 1) Escape: close popover, else stop playback
       if (e.key === 'Escape') {
         if (openPopInfo) { e.preventDefault(); closePops(true); }
@@ -1055,6 +1225,7 @@
   });
 
   function onLoad(m) {
+    if (manual) { stopManual(); manualAdvanced = false; }
     // fully stop whatever the previous document was doing
     stopAudioEl();
     try { speechSynthesis.cancel(); } catch (_) {}
@@ -1097,6 +1268,8 @@
     updateProgress(); setPlayIcon(); updateFollowPill();
 
     if (state.engine === 'browser') initSynthVoices();
+    setManual(!!m.manual);
+    if (manual) { renderManual(); return; }
     if (!SEGMENTS.length) return;
 
     // starting point: explicit cursor anchor > stored resume position > top
@@ -1122,6 +1295,7 @@
   /** Live re-render while the source is edited: swap the prose, keep the place. */
   function onUpdate(m) {
     if (typeof m.html !== 'string') return;
+    if (manual) stopManual();
     const curText = SEGMENTS[state.idx] ? SEGMENTS[state.idx].text : '';
     const oldIdx = state.idx;
     const wrap = $('reader-wrap');
@@ -1137,7 +1311,7 @@
     document.querySelectorAll('[data-act="prev"], [data-act="toggle"], [data-act="next"]').forEach((b) => b.disabled = !SEGMENTS.length);
     $('speed-btn').disabled = !SEGMENTS.length;
 
-    if (!SEGMENTS.length) { doStop(); return; }
+    if (!SEGMENTS.length) { doStop(); if (manual) { manualAdvanced = false; renderManual(); } return; }
     // relocate the sentence we were on (exact text near the old index, else clamp)
     let idx = Math.max(0, Math.min(oldIdx, SEGMENTS.length - 1));
     if (curText) {
@@ -1150,6 +1324,7 @@
       }
     }
     state.idx = idx; state.ended = false;
+    if (manual) { renderManual(); return; }
     if (state.sleep && state.sleep.mode === 'section') armSleep('section'); // boundaries shifted
     if (state.playing) {
       activate(idx);
@@ -1193,6 +1368,7 @@
   }
 
   function onVoiceUi(m) {
+    if (manual) stopManual();
     clearAudioCache();
     vu = { autoLang:m.autoLang, locale:m.locale, localeName:m.localeName, locales:m.locales, voicePair:m.voicePair, allVoices:m.allVoices, currentVoice:m.currentVoice, gender:m.gender };
     state.autoLang = !!m.autoLang;
@@ -1202,9 +1378,10 @@
     else if (state.engine !== 'browser') stopAudioEl();
     else speechSynthesis.cancel();
   }
-  function switchToBrowser() { state.engine = 'browser'; audio.pause(); initSynthVoices(); if (state.playing) speak(state.idx); }
+  function switchToBrowser() { if (manual) stopManual(); state.engine = 'browser'; audio.pause(); initSynthVoices(); if (state.playing) speak(state.idx); }
   /* explicit engine switch from the host (user chose it in a notification) */
   function onEngineChanged(engine) {
+    if (manual) stopManual();
     state.engine = engine || 'edge';
     clearAudioCache(); // cached blobs are from the previous engine
     if (state.engine === 'browser') { audio.pause(); initSynthVoices(); if (state.playing) speak(state.idx); }

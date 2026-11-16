@@ -363,3 +363,66 @@ input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-off
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.manual-mode #reader-wrap,
+.manual-mode #vignette,
+.manual-mode .pill-float,
+.manual-mode #bar .controls,
+.manual-mode #bar .meta,
+.manual-mode #bar .progress {
+  display: none;
+}
+
+#manual-toggle[aria-pressed="true"] {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+#manual-view:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #111;
+  color: #eee;
+  overflow: hidden;
+  outline: none;
+}
+
+#manual-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.35rem 1rem;
+  font-size: 0.8rem;
+  color: #bbb;
+}
+
+#manual-tools label:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+#manual-stage {
+  flex: 1;
+  min-height: 0;
+  margin: 4vh 5vw 2vh;
+}
+
+#manual-sentence {
+  font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+  line-height: 1.17;
+  overflow-wrap: anywhere;
+}
+
+#manual-sentence.manual-speaking {
+  color: #ffe08a;
+}
+
+#manual-toggle {
+  width: auto;
+  padding: 0 0.5rem;
+  font-size: 0.78rem;
+}

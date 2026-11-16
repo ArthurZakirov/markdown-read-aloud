@@ -17,6 +17,23 @@ specs and ADRs by ear, or **proofread your own writing by listening** to it.
 
 ![Markdown Read Aloud — the player reading a Markdown document aloud beside the editor, with the current sentence highlighted](media/preview_gif.gif)
 
+## Manual Sentence Mode for recording
+
+This recording fork builds on [Robin Reiche’s Markdown Read Aloud](https://github.com/Robin-Reiche/markdown-read-aloud). The badges above refer to the upstream extension.
+
+1. In VS Code, run **Extensions: Install from VSIX…** and select the recording fork's `.vsix`. If the upstream extension is also installed, disable it in the recording profile so the fork handles the shared Read Aloud commands.
+2. Open your Markdown script and run **Read Aloud: Open Manual Sentence Mode** from the Command Palette. The first sentence appears silently. Click the sentence if focus is in another pane.
+3. Set **Text size** and **Top offset** to keep the text close to your camera. Long sentences wrap and shrink to fit. Use **Fullscreen** or VS Code’s **Zen Mode** for a distraction-free view.
+4. Use the following keys on the Logitech MX Keys numeric keypad and main keyboard.
+
+| Key | Action |
+| --- | --- |
+| Space | Read the first sentence, then advance one sentence on each press |
+| Numeric keypad Enter | Move back one sentence and read it |
+| Numeric keypad 0 | Replay the displayed sentence |
+
+Each prompt ends after its sentence. A new playback command interrupts any current prompt. The sentence and position stay visible between prompts. Use the reader’s gear and speed controls to choose a voice and playback rate. Use the **Manual Sentence Mode** toggle to return to the continuous reader, or open the script with **Read Aloud: Read Document**.
+
 ## Free neural voices, no API key
 
 A free, no-sign-up alternative to **ElevenLabs, Speechify and Azure TTS** for reading

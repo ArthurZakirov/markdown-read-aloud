@@ -40,7 +40,7 @@ function reader(voices: Voice[], locale = 'en-US', segs: [string, string][] = [[
   const posts: any[] = [];
   const advanced: number[] = [];
   const env: Record<string, unknown> = {
-    state, vu: { locale }, SEGMENTS: segs.map(([text, lang]) => ({ text, lang })),
+    state, manual: false, vu: { locale }, SEGMENTS: segs.map(([text, lang]) => ({ text, lang })),
     speechSynthesis: synth, SpeechSynthesisUtterance: FakeUtterance,
     activate() {}, finishAll() {}, post: (m: any) => posts.push(m),
     setPlaying: (p: boolean) => { state.playing = p; },

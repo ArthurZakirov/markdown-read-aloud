@@ -64,6 +64,7 @@ interface StoredPosition {
 
 export interface OpenOptions {
   docUri?: vscode.Uri;
+  manual?: boolean;
   /** character offset in `source` to start reading from (read-from-cursor) */
   startOffset?: number;
   isSelection?: boolean;
@@ -108,6 +109,7 @@ export class PlayerPanel {
   private readyCount = 0;
 
   private generation = 0; // bumped on voice/lang/gender change to discard stale synths
+  private manualMode = false;
   private hadSuccess = false; // have we ever gotten audio from Edge this session?
   private edgeFellBack = false; // system voices only because Edge was unreachable
 
@@ -176,13 +178,14 @@ export class PlayerPanel {
   /** Render a document (or selection) into the reader and start it. */
   open(source: string, title: string, opts: OpenOptions = {}) {
     const cfg = vscode.workspace.getConfiguration('markdownReadAloud');
+    this.manualMode = !!opts.manual;
     const fallback = cfg.get<string>('fallbackLanguage', 'en-US');
     const autoDetect = cfg.get<boolean>('autoDetectLanguage', true);
     this.gender = cfg.get<Gender>('preferredGender', 'female');
     this.autoLang = cfg.get<boolean>('perParagraphLanguage', false);
     this.setEngine(this.resolveEngine(cfg));
     this.supertonicFailureNotified = false;
-    if (this.engineId === 'supertonic') {
+    if (!opts.manual && this.engineId === 'supertonic') {
       // availability probe (no document text) so setup problems surface immediately
       void this.hostEngine()
         .warm('', '')
@@ -191,7 +194,7 @@ export class PlayerPanel {
     this.docLocale = autoDetect ? detectLocale(source, fallback).locale : fallback;
     this.activeLocale = this.docLocale;
     this.currentVoice = pickVoice(this.docLocale, this.gender, this.overrides());
-    if (this.engineId === 'edge') {
+    if (!opts.manual && this.engineId === 'edge') {
       // Open the Edge connection while VS Code builds the reader webview (about
       // 1.7 s), so the first sentence no longer waits for the handshake (about
       // 0.5 s) on top. A failure here is left to the first synth, which retries
@@ -223,7 +226,7 @@ export class PlayerPanel {
 
     const html = renderMarkdownHtml(source);
     this.panel.title = title;
-    this.panel.reveal(PlayerPanel.openColumn(), true);
+    this.panel.reveal(PlayerPanel.openColumn(), !opts.manual);
     this.lastLoad = {
       type: 'load',
       html,
@@ -242,7 +245,8 @@ export class PlayerPanel {
       prefs: this.context.globalState.get(PREFS_KEY) ?? null,
       resume: resume ? { idx: resume.idx, total: resume.total, text: resume.text } : null,
       anchorText: anchorText ?? null,
-      autoplay: true,
+      autoplay: !opts.manual,
+      manual: !!opts.manual,
       ...this.voiceUiPayload(),
     };
     this.post(this.lastLoad);
@@ -263,8 +267,11 @@ export class PlayerPanel {
         this.readyCount++;
         if (this.readyCount > 1 && this.lastLoad) this.post(this.lastLoad);
         break;
+      case 'manualMode':
+        this.manualMode = m.enabled === true;
+        break;
       case 'synth':
-        await this.provideSynth(m.id, String(m.text || ''), Number(m.gen) || 0);
+        await this.provideSynth(m.id, String(m.text || ''), Number(m.gen) || 0, m.manual === true);
         break;
       case 'setGender':
         this.changeGender(m.gender === 'male' ? 'male' : 'female');
@@ -475,7 +482,7 @@ export class PlayerPanel {
 
   /** Synthesize one sentence on demand. The webview supplies the text, a stable id
    *  and its load generation (echoed back so late audio from a previous doc is dropped). */
-  private async provideSynth(id: number, text: string, loadGen: number) {
+  private async provideSynth(id: number, text: string, loadGen: number, manual: boolean) {
     if (this.engineId === 'browser') return; // webview synthesizes locally
     if (text.length > MAX_SYNTH_INPUT) {
       // the webview targets ~sentence-sized chunks; anything this large is anomalous
@@ -536,7 +543,9 @@ export class PlayerPanel {
         if (gen === this.generation) this.sendAudio(id, ab, loadGen, locale);
       } catch (err: any) {
         if (gen !== this.generation) return;
-        if (this.engineId === 'supertonic') {
+        if (manual || this.manualMode) {
+          this.post({ type: 'audioError', id, gen: loadGen });
+        } else if (this.engineId === 'supertonic') {
           // Fail closed: hold playback, report, and never substitute an online engine.
           // Pause rather than stop, because stop rewinds the reader to the first
           // sentence and Retry would then restart the whole document.
