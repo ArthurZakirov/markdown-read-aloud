@@ -83,7 +83,7 @@ const scriptText = 'This is the first sentence. This is the **second** sentence.
 test('manual completion waits ten seconds without fetching or playing the next sentence', async (t) => {
   const r = reader(t, scriptText);
   assert.equal(r.requests().length, 0);
-  r.key('Space');
+  r.key('NumpadEnter');
   assert.equal(r.lastRequest().text, 'This is the first sentence.');
   const player = r.reply();
   assert.ok(r.element('manual-sentence').classList.contains('manual-speaking'));
@@ -98,24 +98,24 @@ test('manual completion waits ten seconds without fetching or playing the next s
 
 test('key codes navigate, replay and ignore auto-repeat and the main Enter key', (t) => {
   const r = reader(t, scriptText);
-  r.key('NumpadEnter'); // beginning of document
+  r.key('Space'); // beginning of document
   r.key('Numpad0');
-  r.key('Space');
-  r.key('Space', true);
-  r.key('Enter');
-  r.key('Space');
-  assert.equal(r.element('manual-progress').textContent, '2 / 5');
   r.key('NumpadEnter');
+  r.key('NumpadEnter', true);
+  r.key('Enter');
+  r.key('NumpadEnter');
+  assert.equal(r.element('manual-progress').textContent, '2 / 5');
+  r.key('Space');
   r.key('Numpad0');
   assert.deepEqual(r.requests().map((m) => m.id), [0, 0, 1, 0, 0]);
 });
 
 test('interruption rejects stale audio, completion and error callbacks', (t) => {
   const r = reader(t, scriptText);
-  r.key('Space');
+  r.key('NumpadEnter');
   const first = r.lastRequest();
   const player = r.reply();
-  r.key('Space');
+  r.key('NumpadEnter');
   assert.equal(player.paused, true);
   const next = r.lastRequest();
   r.key('Numpad0');
@@ -138,18 +138,18 @@ test('the reader traverses over 100 Markdown segments in order and stops at both
   const count = 121;
   const sentences = Array.from({ length: count - 1 }, (_, i) => `Sentence ${i + 1} ends here.`);
   const r = reader(t, '# Recording script\n\n' + sentences.join(' '));
-  for (let i = 0; i < count + 1; i++) r.key('Space');
+  for (let i = 0; i < count + 1; i++) r.key('NumpadEnter');
   assert.equal(r.element('manual-progress').textContent, `${count} / ${count}`);
   assert.deepEqual(r.requests().slice(1).map((m) => m.text), sentences);
   assert.equal(r.requests().length, count);
-  for (let i = 0; i < count; i++) r.key('NumpadEnter');
+  for (let i = 0; i < count; i++) r.key('Space');
   assert.equal(r.element('manual-progress').textContent, `1 / ${count}`);
   assert.deepEqual(r.requests().slice(count).map((m) => m.id), Array.from({ length: count - 1 }, (_, i) => count - 2 - i));
 });
 
 test('system voice stops on completion and ignores a replaced utterance for the same index', (t) => {
   const r = reader(t, scriptText, 'browser');
-  r.key('Space');
+  r.key('NumpadEnter');
   r.key('Numpad0');
   const event = {} as SpeechSynthesisEvent;
   r.utterances[0].onend?.(event);
@@ -162,7 +162,7 @@ test('system voice stops on completion and ignores a replaced utterance for the 
 
 test('switching back restores continuous advancement', (t) => {
   const r = reader(t, scriptText);
-  r.key('Space');
+  r.key('NumpadEnter');
   const manual = r.lastRequest();
   r.element('manual-toggle').click();
   const play = r.element('app').querySelector<HTMLButtonElement>('[data-act="toggle"]')!;

@@ -1169,7 +1169,7 @@
         if (e.key === 'Escape' && openPopInfo) { closePops(true); return; }
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         if (e.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
-        const delta = { Space: 1, NumpadEnter: -1, Numpad0: 0 }[e.code];
+        const delta = { NumpadEnter: 1, Space: -1, Numpad0: 0 }[e.code];
         if (typeof delta !== 'number') return;
         e.preventDefault();
         if (!e.repeat) stepManual(delta);

@@ -28,8 +28,8 @@ This recording fork builds on [Robin Reiche’s Markdown Read Aloud](https://git
 
 | Key | Action |
 | --- | --- |
-| Space | Read the first sentence, then advance one sentence on each press |
-| Numeric keypad Enter | Move back one sentence and read it |
+| Numeric keypad Enter | Read the first sentence, then advance one sentence on each press |
+| Space | Move back one sentence and read it |
 | Numeric keypad 0 | Replay the displayed sentence |
 
 Each prompt ends after its sentence. A new playback command interrupts any current prompt. The sentence and position stay visible between prompts. Use the reader’s gear and speed controls to choose a voice and playback rate. Use the **Manual Sentence Mode** toggle to return to the continuous reader, or open the script with **Read Aloud: Read Document**.
