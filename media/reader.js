@@ -659,7 +659,7 @@
     return ranges;
   }
   function paintWord(entry) {
-    if (painted === entry || !CSS.highlights || !state.settings.highlight) return;
+    if (painted === entry || !window.CSS?.highlights || !state.settings.highlight) return;
     painted = entry;
     if (entry) CSS.highlights.set('spoken-word', new Highlight(entry.range));
     else CSS.highlights.delete('spoken-word');

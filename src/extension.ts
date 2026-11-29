@@ -79,7 +79,9 @@ async function resolveDocument(uriArg?: vscode.Uri): Promise<vscode.TextDocument
 
 async function expandReviewGroup() {
   if (vscode.window.tabGroups.all.length > 1) {
-    await vscode.commands.executeCommand('workbench.action.maximizeEditorHideSidebar');
+    // Expand first to leave any previous maximized state before applying the toggle.
+    await vscode.commands.executeCommand('workbench.action.minimizeOtherEditors');
+    await vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup');
   }
 }
 
