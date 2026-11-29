@@ -1,13 +1,12 @@
 # Markdown Read Aloud — Local
 
-Review Markdown in VS Code with an outline, rendered tables and word-by-word highlighting. Playback uses installed system voices and prefers Premium voices for the selected locale. When no matching local voice is available, the reader pauses.
+Review Markdown in VS Code with an outline, local images, Mermaid diagrams, rendered tables and word-by-word highlighting. English playback uses the same native macOS synthesizer as Codex Voice.
 
 ## Install on macOS
 
 1. In VS Code, run **Extensions: Install from VSIX…** and choose the `markdown-read-aloud-local` package.
 2. Open a Markdown file. If another editor opens, run **View: Reopen Editor With…**, choose **Configure default editor for '*.md'**, and select **Markdown Review (Local)**.
-3. Optional: For the English voice tested with this reader, install **Ava (Premium)** in macOS Accessibility voice settings.
-4. Press **Play** or click a sentence to start listening.
+3. Press **Play** or click a sentence. English playback follows the Codex Voice `speech_voice` setting in `~/.config/codex-voice/config.json`. When unset, macOS selects its default voice.
 
 ## Privacy
 

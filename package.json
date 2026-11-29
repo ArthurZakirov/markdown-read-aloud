@@ -2,7 +2,7 @@
   "name": "markdown-read-aloud-local",
   "displayName": "Markdown Read Aloud — Local",
   "description": "Read Markdown with installed macOS voices. Offline playback and word highlighting.",
-  "version": "1.19.12",
+  "version": "1.19.13",
   "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {
@@ -58,7 +58,9 @@
   ],
   "main": "./dist/extension.js",
   "capabilities": {
-    "untrustedWorkspaces": { "supported": true }
+    "untrustedWorkspaces": {
+      "supported": true
+    }
   },
   "l10n": "./l10n",
   "icon": "media/icon.png",
@@ -260,7 +262,7 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run build",
+    "vscode:prepublish": "node esbuild.js --production --package",
     "build": "node esbuild.js --production",
     "watch": "node esbuild.js --watch",
     "typecheck": "tsc --noEmit",
@@ -270,7 +272,9 @@
   },
   "dependencies": {
     "eld": "^2.0.3",
+    "mermaid": "12.4.0",
     "msedge-tts": "^2.1.0",
+    "rehype-raw": "7.0.0",
     "rehype-sanitize": "^6.0.0",
     "rehype-stringify": "^10.0.1",
     "remark-frontmatter": "^5.0.0",

@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
+import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import type { Gender } from '../types';
 import { renderMarkdownHtml } from '../markdown/render';
 import { detectLocale } from '../languageDetector';
@@ -65,6 +67,7 @@ export interface OpenOptions {
  * Kept the class name + `current`/`control()` so the command layer is unchanged.
  */
 export class PlayerPanel {
+  private nativeSpeech?: ChildProcessWithoutNullStreams;
   static current: PlayerPanel | undefined;
   private static speaking: PlayerPanel | undefined;
   static get playbackTarget() { return PlayerPanel.speaking ?? PlayerPanel.current; }
@@ -109,7 +112,7 @@ export class PlayerPanel {
       PlayerPanel.current = PlayerPanel.commandPanel;
       return PlayerPanel.commandPanel;
     }
-    const roots = [vscode.Uri.joinPath(context.extensionUri, 'media')];
+    const roots = [vscode.Uri.joinPath(context.extensionUri, 'media'), vscode.Uri.joinPath(context.extensionUri, 'dist')];
     for (const f of vscode.workspace.workspaceFolders ?? []) roots.push(f.uri);
     const panel = vscode.window.createWebviewPanel(
       PlayerPanel.viewType,
@@ -131,6 +134,7 @@ export class PlayerPanel {
       enableScripts: true,
       localResourceRoots: [
         vscode.Uri.joinPath(context.extensionUri, 'media'),
+        vscode.Uri.joinPath(context.extensionUri, 'dist'),
         vscode.Uri.joinPath(doc.uri, '..'),
         ...(vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri),
       ],
@@ -200,6 +204,11 @@ export class PlayerPanel {
 
     let baseHref = '';
     if (opts.docUri) {
+      this.panel.webview.options = {
+        enableScripts: true,
+        localResourceRoots: ['media', 'dist'].map(dir => vscode.Uri.joinPath(this.extensionUri, dir))
+          .concat(vscode.Uri.joinPath(opts.docUri, '..'), (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri)),
+      };
       try {
         baseHref = this.panel.webview.asWebviewUri(vscode.Uri.joinPath(opts.docUri, '..')).toString() + '/';
       } catch {
@@ -233,7 +242,7 @@ export class PlayerPanel {
       manual: !!opts.manual,
       ...this.voiceUiPayload(),
     };
-    this.post(this.lastLoad);
+    if (this.readyCount) this.post(this.lastLoad);
     this.updateStatus(false);
   }
 
@@ -275,11 +284,34 @@ export class PlayerPanel {
 
   private async onMessage(m: any) {
     switch (m?.type) {
+      case 'nativeSpeak': {
+        if (process.platform !== 'darwin' || typeof m.text !== 'string') break;
+        this.nativeSpeech?.kill();
+        const child = spawn(vscode.Uri.joinPath(this.extensionUri, 'dist', 'speech').fsPath, [], {stdio:'pipe'});
+        this.nativeSpeech = child;
+        const finish = (ok: boolean) => {
+          if (this.nativeSpeech !== child) return;
+          this.nativeSpeech = undefined;
+          this.post({type:'nativeEvent', id:m.id, event:ok ? 'end' : 'error'});
+        };
+        child.on('error', () => finish(false));
+        child.stdin.on('error', () => finish(false));
+        child.on('close', code => finish(code === 0));
+        createInterface({input:child.stdout}).on('line', line => {
+          if (this.nativeSpeech === child && /^\d+$/.test(line))
+            this.post({type:'nativeEvent', id:m.id, event:'word', index:Number(line)});
+        });
+        child.stdin.write(JSON.stringify({text:m.text, rate:Math.min(3.5, Math.max(0.5, Number(m.rate))), volume:Math.min(1, Math.max(0, Number(m.volume)))}) + '\n');
+        break;
+      }
+      case 'nativePause': this.nativeSpeech?.stdin.write('p'); break;
+      case 'nativeResume': this.nativeSpeech?.stdin.write('r'); break;
+      case 'nativeStop': this.nativeSpeech?.kill(); this.nativeSpeech = undefined; break;
       case 'ready':
         // the first 'ready' is the initial page load (its 'load' message is buffered
         // by VS Code); later ones mean the webview iframe was reloaded — re-send.
         this.readyCount++;
-        if (this.readyCount > 1 && this.lastLoad) this.post(this.lastLoad);
+        if (this.lastLoad) this.post(this.lastLoad);
         break;
       case 'toggleCameraView':
         if (this.manualMode && this.panel.active) await this.setCameraView(!this.cameraView);
@@ -571,7 +603,7 @@ export class PlayerPanel {
     const csp = [
       `default-src 'none'`,
       `media-src blob: data:`,
-      `img-src data:`,
+      `img-src ${webview.cspSource} data:`,
       `style-src ${webview.cspSource} 'unsafe-inline'`,
       `script-src 'nonce-${n}'`,
       `font-src ${webview.cspSource}`,
@@ -590,7 +622,8 @@ export class PlayerPanel {
 <body class="hide-badges">
   <div id="app"></div>
   <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
-  <script nonce="${n}">window.__l10n=${l10nBlob};window.__uiLocale=${JSON.stringify(uiLang)};</script>
+  <script nonce="${n}">window.__l10n=${l10nBlob};window.__nativeMac=${process.platform === 'darwin'};window.__uiLocale=${JSON.stringify(uiLang)};</script>
+  <script nonce="${n}" src="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'mermaid.min.js'))}"></script>
   <script nonce="${n}" src="${breaksJs}"></script>
   <script nonce="${n}" src="${js}"></script>
 </body>
@@ -600,6 +633,7 @@ export class PlayerPanel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.nativeSpeech?.kill();
     if (this.cameraView) void this.setCameraView(false);
     if (this.updateTimer) clearTimeout(this.updateTimer);
     if (PlayerPanel.current === this) {

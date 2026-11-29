@@ -7,6 +7,13 @@ import { renderMarkdownHtml } from '../src/markdown/render';
 
 const script = (file: string) => readFileSync(join(__dirname, '..', 'media', file), 'utf8');
 
+test('preserves local Markdown and HTML images and strips remote image sources', () => {
+  const html = renderMarkdownHtml('![diagram](./figure.png)\n\n<img src="fig%202.png" onerror="alert(1)">\n\n![remote](https://example.com/pixel)');
+  const doc = new JSDOM(html).window.document;
+  assert.deepEqual([...doc.images].map(img => img.getAttribute('src')), ['./figure.png', 'fig%202.png', null]);
+  assert.equal(doc.querySelector('[onerror]'), null);
+});
+
 function reader(t: TestContext, markdown: string, engine = 'edge', review = false) {
   const dom = new JSDOM('<div id="app"></div>', { runScripts: 'outside-only' });
   t.after(() => dom.window.close());

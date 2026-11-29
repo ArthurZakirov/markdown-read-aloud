@@ -1,5 +1,34 @@
 (function () {
   const vscode = acquireVsCodeApi();
+  const systemSpeech = window.speechSynthesis;
+  const codexEnglish = { name: 'Codex English', lang: 'en-US', localService: true };
+  let nativeUtterance = null, nativeId = 0, nativePaused = false;
+  const speechSynthesis = {
+    getVoices: () => window.__nativeMac ? [codexEnglish, ...systemSpeech.getVoices()] : systemSpeech.getVoices(),
+    addEventListener: (...args) => systemSpeech.addEventListener(...args),
+    removeEventListener: (...args) => systemSpeech.removeEventListener(...args),
+    get speaking() { return !!nativeUtterance || systemSpeech.speaking; },
+    get paused() { return nativeUtterance ? nativePaused : systemSpeech.paused; },
+    cancel() {
+      if (nativeUtterance) vscode.postMessage({type:'nativeStop'});
+      nativeUtterance = null; nativePaused = false;
+      systemSpeech.cancel();
+    },
+    pause() {
+      if (!nativeUtterance) return systemSpeech.pause();
+      nativePaused = true; vscode.postMessage({type:'nativePause'});
+    },
+    resume() {
+      if (!nativeUtterance) return systemSpeech.resume();
+      nativePaused = false; vscode.postMessage({type:'nativeResume'});
+    },
+    speak(u) {
+      if (!u.codexEnglish) return systemSpeech.speak(u);
+      nativeUtterance = u; nativePaused = false;
+      vscode.postMessage({type:'nativeSpeak', id:++nativeId, text:u.text, rate:u.rate, volume:u.volume});
+      u.onstart?.();
+    }
+  };
   const L = Object.assign({
     title:'Read Aloud', play:'Play', pause:'Pause', stop:'Stop', prev:'Previous sentence', next:'Next sentence',
     speed:'Speed', volume:'Volume', mute:'Mute', unmute:'Unmute', female:'Female', male:'Male', voice:'Voice',
@@ -153,7 +182,7 @@
 
       <div class="pop" id="pop" role="dialog" aria-label="${esc(L.settings)}">
         <div class="grp"><span class="lbl">${esc(L.voice)}</span>
-          <span>Installed macOS voice · Premium preferred</span><div id="gender" hidden>
+          <span>English follows the Codex macOS voice</span><div id="gender" hidden>
             <button data-g="female" aria-pressed="true">${esc(L.female)}</button><button data-g="male" aria-pressed="false">${esc(L.male)}</button></div>
           <label class="toggle"><input type="checkbox" id="autolang" checked> ${esc(L.autoLangLabel)}</label>
           <select id="lang" aria-label="${esc(L.language)}"></select>
@@ -231,11 +260,31 @@
     return window.MRASentenceBreaks.joinFalseBreaks(segs);
   }
 
+  let diagramId = 0;
+  async function renderDiagram(pre, source) {
+    try {
+      const {svg} = await window.mermaid.render('readerDiagram' + ++diagramId, source);
+      const image = document.createElement('img');
+      image.alt = 'Mermaid diagram';
+      image.style.maxWidth = '100%';
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      pre.replaceWith(image);
+    } catch {
+      pre.title = 'Mermaid could not render this diagram';
+    }
+  }
   function buildSegments(root) {
     SEG_SEQ = 0; SEGMENTS = [];
     const sel = readableSelector() + ', pre';
     root.querySelectorAll(sel).forEach((block) => {
-      if (block.tagName === 'PRE') { handlePre(block); return; }
+      if (block.tagName === 'PRE') {
+        const diagram = block.querySelector('code.language-mermaid');
+        if (diagram && window.mermaid) {
+          window.mermaid.initialize({startOnLoad:false, securityLevel:'strict', suppressErrorRendering:true, htmlLabels:false});
+          void renderDiagram(block, diagram.textContent);
+        } else handlePre(block);
+        return;
+      }
       if (block.closest('pre')) return;
       wrapBlock(block);
     });
@@ -773,6 +822,7 @@
   /** Exact locale first, then the same base language. No prefix match:
       "fil-PH".startsWith("fi") would hand a Finnish document a Filipino voice. */
   function voiceFor(vs, base, full) {
+    if (base === 'en' && typeof codexEnglish !== 'undefined' && vs.includes(codexEnglish)) return codexEnglish;
     const f = normTag(full);
     return (f && vs.find((v) => normTag(v.lang) === f)) || vs.find((v) => tagBase(v.lang) === base) || null;
   }
@@ -829,7 +879,9 @@
     }
     const u = new SpeechSynthesisUtterance(SEGMENTS[i].text);
     u.rate = Math.min(3.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
-    u.voice = v; u.lang = v.lang;
+    if (typeof codexEnglish !== 'undefined' && v === codexEnglish) u.codexEnglish = true;
+    else u.voice = v;
+    u.lang = v.lang;
     u.onboundary = event => {
       if (manual || seq !== speakSeq || state.idx !== i || event.name !== 'word') return;
       const tokens = [...SEGMENTS[i].text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
@@ -1365,6 +1417,17 @@
   window.addEventListener('message', (e) => {
     const m = e.data; if (!m) return;
     switch (m.type) {
+      case 'nativeEvent': {
+        if (!nativeUtterance || m.id !== nativeId) break;
+        const u = nativeUtterance;
+        if (m.event === 'word') u.onboundary?.({name:'word', charIndex:m.index});
+        else {
+          nativeUtterance = null;
+          if (m.event === 'end') u.onend?.();
+          else u.onerror?.({error:'synthesis-failed'});
+        }
+        break;
+      }
       case 'cameraView':
         document.body.classList.toggle('camera-view', m.enabled);
         fitManualSentence();

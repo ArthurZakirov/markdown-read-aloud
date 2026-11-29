@@ -3,6 +3,7 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkRehype from 'remark-rehype';
+import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
@@ -27,6 +28,11 @@ const LINED = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'bl
 function rehypeSourceLines() {
   return (tree: any) => {
     visit(tree, 'element', (node: any) => {
+      if (node.tagName === 'img') {
+        const src = String(node.properties?.src ?? '').trim();
+        if (/^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(src)) delete node.properties.src;
+        delete node.properties.srcSet;
+      }
       const line = node.position?.start?.line;
       if (line && LINED.has(node.tagName)) {
         node.properties = node.properties || {};
@@ -48,7 +54,13 @@ const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkFrontmatter, ['yaml', 'toml']) // parsed so it is NOT rendered as text
-  .use(remarkRehype)
+  .use(remarkRehype, {allowDangerousHtml:true})
+  .use(() => (tree) => {
+    visit(tree, 'raw', (node: {value:string}) => {
+      if (!/^<img\s+[^<>]*\/?>$/i.test(node.value.trim())) node.value = '';
+    });
+  })
+  .use(rehypeRaw)
   .use(rehypeSourceLines)
   .use(rehypeSanitize, schema)
   .use(rehypeStringify);

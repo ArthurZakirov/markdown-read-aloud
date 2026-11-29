@@ -39,6 +39,16 @@ if (fs.existsSync('src/supertonic/worker.ts')) {
 }
 
 async function main() {
+  fs.mkdirSync('dist', {recursive:true});
+  fs.copyFileSync('node_modules/mermaid/dist/mermaid.min.js', 'dist/mermaid.min.js');
+  for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES']) {
+    fs.copyFileSync('node_modules/mermaid/' + file, 'dist/mermaid-' + file + '.txt');
+  }
+  if (process.platform === 'darwin') {
+    require('node:child_process').execFileSync('clang', ['-arch','arm64','-arch','x86_64','-mmacosx-version-min=11.0','-fobjc-arc','-Wno-deprecated-declarations','-framework','AppKit','src/native/speech.m','-o','dist/speech']);
+  } else if (process.argv.includes('--package')) {
+    throw new Error('Build the macOS speech helper on macOS.');
+  }
   if (watch) {
     const ctxs = await Promise.all(builds.map((b) => esbuild.context(b)));
     await Promise.all(ctxs.map((c) => c.watch()));
