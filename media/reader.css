@@ -245,6 +245,13 @@ body.no-segments #empty-note { display: block; }
 #doc a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--accent) 32%, transparent); }
 #doc a:hover { border-bottom-color: var(--accent); }
 #doc strong { font-weight: 680; color: var(--ink); }
+.review-mode { --strong-ink: #f38ba8; --inline-code-ink: #a6e3a1; }
+html:is([data-theme="daylight"], [data-theme="paper"]) .review-mode,
+html:not([data-theme="study"]) .review-mode.vscode-light {
+  --strong-ink: #982c4c; --inline-code-ink: #306729;
+}
+.review-mode #doc strong { color: var(--strong-ink); }
+.review-mode #doc code:not(pre code) { color: var(--inline-code-ink); }
 #doc em { font-style: italic; }
 #doc code { font-family: var(--f-mono); font-size: .85em; background: var(--code-bg); color: var(--code-ink); border-radius: 6px; padding: .1em .4em; }
 #doc pre { background: var(--code-bg); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1.05rem 1.2rem; overflow-x: auto; margin: 0 0 1.4rem; }
