@@ -2,7 +2,7 @@
   "name": "markdown-read-aloud-recording",
   "displayName": "Markdown Read Aloud — Recording",
   "description": "Read Markdown files aloud with free, high-quality neural voices — no API key, no sign-up. Text-to-speech (TTS) with automatic language detection across 75 languages, live 0.5×–3.5× speed, read from cursor/selection/heading, and sentence highlighting. Great for proofreading and listening to docs and READMEs.",
-  "version": "1.19.10",
+  "version": "1.19.11",
   "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {

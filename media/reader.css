@@ -116,6 +116,28 @@ body {
   margin-inline-start: 0;
 }
 ::highlight(spoken-word) { background-color: #176cb0; color: white; }
+@media (orientation: portrait) {
+  .review-mode .bar-row { overflow-x: auto; }
+  .review-mode:not(.manual-mode) #app {
+    grid-template-columns: 0 clamp(0px, max(30%, calc(100% - var(--column-width))), 24rem) minmax(0, 1fr);
+  }
+  .review-mode #reader:not([data-comfort="flat"]) {
+    max-width: none;
+    padding-inline-end: 1rem;
+  }
+}
+@media (orientation: portrait) and (max-width: 36rem) {
+  .review-mode:not(.manual-mode) #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 22%) minmax(0, 1fr);
+  }
+  .review-mode:not(.manual-mode) #review-outline {
+    grid-area: 2 / 1;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .review-mode #reader-wrap { grid-area: 3 / 1; }
+}
 .review-mode #doc > * { margin-inline-start: var(--section-indent); }
 .review-mode #doc table { display: block; max-width: calc(100% - var(--section-indent)); overflow-x: auto; }
 .review-mode #doc h2 { color: var(--vscode-symbolIcon-classForeground, var(--ink)); }
