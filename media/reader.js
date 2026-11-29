@@ -268,7 +268,7 @@
       image.alt = 'Mermaid diagram';
       image.style.maxWidth = '100%';
       image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      pre.replaceWith(image);
+      pre.replaceChildren(image);
     } catch {
       pre.title = 'Mermaid could not render this diagram';
     }
@@ -279,10 +279,11 @@
     root.querySelectorAll(sel).forEach((block) => {
       if (block.tagName === 'PRE') {
         const diagram = block.querySelector('code.language-mermaid');
+        handlePre(block);
         if (diagram && window.mermaid) {
           window.mermaid.initialize({startOnLoad:false, securityLevel:'strict', suppressErrorRendering:true, htmlLabels:false});
           void renderDiagram(block, diagram.textContent);
-        } else handlePre(block);
+        }
         return;
       }
       if (block.closest('pre')) return;

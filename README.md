@@ -1,6 +1,14 @@
 # Markdown Read Aloud — Local
 
-Review Markdown in VS Code with an outline, local images, Mermaid diagrams, rendered tables and word-by-word highlighting. English playback uses the same native macOS synthesizer as Codex Voice.
+The Markdown reader supports:
+
+- A persistent document outline
+- Local images
+- Mermaid diagrams
+- Rendered tables
+- Word-by-word speech highlighting
+
+English playback uses the same native macOS synthesizer as Codex Voice.
 
 ## Install on macOS
 
