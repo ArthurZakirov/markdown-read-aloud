@@ -175,7 +175,7 @@
       <div id="reader-wrap">
         <article id="reader" data-font="serif" data-comfort="cozy">
           <div id="empty-note">${esc(L.nothingToRead)}</div>
-          <div id="doc"></div>
+          <div id="document-body"><div id="section-guides" aria-hidden="true"></div><div id="doc"></div></div>
         </article>
       </div>
       <div id="vignette" aria-hidden="true"></div>
@@ -454,12 +454,42 @@
     return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
   }
   let outline = [];
+  let guidesQueued = false;
+  function updateSectionGuides() {
+    if (guidesQueued) return;
+    guidesQueued = true;
+    queueMicrotask(() => {
+      guidesQueued = false;
+      const layer = $('section-guides');
+      if (!layer) return;
+      const bounds = layer.getBoundingClientRect();
+      const guides = document.createDocumentFragment();
+      const active = [];
+      function finish(bottom) {
+        const {bar, top} = active.pop();
+        bar.style.height = Math.max(0, bottom - top) + 'px';
+      }
+      for (const {heading, level} of outline) {
+        if (!heading.getClientRects().length) continue;
+        const top = heading.getBoundingClientRect().top - bounds.top;
+        while (active.length && active.at(-1).level >= level) finish(top);
+        const bar = document.createElement('i');
+        bar.dataset.level = String(level);
+        bar.style.top = top + 'px';
+        bar.style.insetInlineStart = (level - 1) * 0.7 + 'rem';
+        guides.append(bar);
+        active.push({bar, top, level});
+      }
+      while (active.length) finish(bounds.height);
+      layer.replaceChildren(guides);
+    });
+  }
   function buildOutline() {
     outline = [];
     const links = $('review-links');
     links.replaceChildren();
     if (!document.body.classList.contains('review-mode')) return;
-    let level = 1;
+    let level = 0;
     for (const block of $('doc').children) {
       if (/^H[1-6]$/.test(block.tagName)) {
         level = Number(block.tagName[1]);
@@ -476,7 +506,7 @@
         links.append(button);
         outline.push({ heading: block, button, level });
       }
-      block.style.setProperty('--section-indent', Math.min(level - 1, 4) * 0.7 + 'rem');
+      block.style.setProperty('--section-indent', level ? (level * 0.7 + 0.8) + 'rem' : '0');
     }
     if (!outline.length) links.textContent = 'No headings';
     $('review-depth').onchange = applyDepth;
@@ -498,6 +528,7 @@
   }
   function sectionEls(h) { const d = +h.tagName[1]; const els = []; let n = h.nextElementSibling; while (n && !(/^H[1-6]$/.test(n.tagName) && +n.tagName[1] <= d)) { els.push(n); n = n.nextElementSibling; } return els; }
   function toggleCollapse(h, force) {
+    updateSectionGuides();
     const c = force != null ? force : !(h.dataset.collapsed === '1');
     h.dataset.collapsed = c ? '1' : '0';
     if (outline.length && h.parentElement === $('doc')) {
@@ -1301,6 +1332,7 @@
       post({ type: 'toggleCameraView' });
     };
     new ResizeObserver(fitManualSentence).observe($('manual-stage'));
+    new ResizeObserver(updateSectionGuides).observe($('document-body'));
     document.querySelectorAll('[data-act]').forEach((el) => el.onclick = () => {
       const a = el.dataset.act;
       if (a === 'toggle') togglePlay();

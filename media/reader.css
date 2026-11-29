@@ -139,6 +139,20 @@ body {
   .review-mode #reader-wrap { grid-area: 3 / 1; }
 }
 .review-mode #doc > * { margin-inline-start: var(--section-indent); }
+#document-body { position: relative; display: flow-root; }
+#section-guides { position: absolute; inset: 0; pointer-events: none; }
+#section-guides i {
+  position: absolute;
+  width: .7rem;
+  border-inline-start: 2px solid color-mix(in srgb, var(--guide) 70%, transparent);
+  background: color-mix(in srgb, var(--guide) 12%, transparent);
+}
+#section-guides [data-level="1"] { --guide: #55a6cc; }
+#section-guides [data-level="2"] { --guide: #9382d8; }
+#section-guides [data-level="3"] { --guide: #c670af; }
+#section-guides [data-level="4"] { --guide: #db9857; }
+#section-guides [data-level="5"] { --guide: #b0ae46; }
+#section-guides [data-level="6"] { --guide: #4ca989; }
 .review-mode #doc table { display: block; max-width: calc(100% - var(--section-indent)); overflow-x: auto; }
 .review-mode #doc h2 { color: var(--vscode-symbolIcon-classForeground, var(--ink)); }
 .review-mode #doc h3 { color: var(--vscode-symbolIcon-functionForeground, var(--ink)); }

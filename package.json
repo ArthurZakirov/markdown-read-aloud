@@ -2,7 +2,7 @@
   "name": "markdown-read-aloud-local",
   "displayName": "Markdown Read Aloud — Local",
   "description": "Read Markdown with installed macOS voices. Offline playback and word highlighting.",
-  "version": "1.19.18",
+  "version": "1.19.19",
   "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {
