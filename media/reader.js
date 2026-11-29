@@ -172,7 +172,7 @@
         <label>Show through <select id="review-depth"><option value="6">All levels</option><option value="2">H2</option><option value="3">H3</option></select></label>
         <div id="review-links"></div>
       </nav>
-      <div id="reader-wrap">
+      <div id="reader-wrap" tabindex="-1">
         <article id="reader" data-font="serif" data-comfort="cozy">
           <div id="empty-note">${esc(L.nothingToRead)}</div>
           <div id="document-body"><div id="section-guides" aria-hidden="true"></div><div id="doc"></div></div>
@@ -930,15 +930,37 @@
       post({ type: 'noSystemVoice', lang, anyVoices: vs.length > 0 });
       return;
     }
-    const u = new SpeechSynthesisUtterance(SEGMENTS[i].text);
+    const nativeEnglish = typeof codexEnglish !== 'undefined' && v === codexEnglish;
+    let text = SEGMENTS[i].text;
+    const starts = [0];
+    if (nativeEnglish && !manual) {
+      for (let next = i + 1; next < SEGMENTS.length; next++) {
+        const part = SEGMENTS[next].text;
+        if (text.length + part.length + 1 > 12000 || synthVoiceFor(vs, next) !== v) break;
+        if (state.sleep?.mode === 'section' && next > state.sleep.boundary) break;
+        starts.push(text.length + 1);
+        text += ' ' + part;
+      }
+    }
+    const u = new SpeechSynthesisUtterance(text);
     u.rate = Math.min(3.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
-    if (typeof codexEnglish !== 'undefined' && v === codexEnglish) u.codexEnglish = true;
+    if (nativeEnglish) u.codexEnglish = true;
     else u.voice = v;
     u.lang = v.lang;
     u.onboundary = event => {
-      if (manual || seq !== speakSeq || state.idx !== i || event.name !== 'word') return;
+      if (manual || seq !== speakSeq || event.name !== 'word') return;
+      while (starts[i - first + 1] <= event.charIndex) i++;
+      if (state.idx !== i) {
+        if (state.sleep?.mode === 'section' && i > state.sleep.boundary) {
+          speechSynthesis.cancel();
+          advance();
+          return;
+        }
+        state.idx = i;
+        activate(i);
+      }
       const tokens = [...SEGMENTS[i].text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
-      const index = tokens.findIndex(t => t.index === event.charIndex);
+      const index = tokens.findIndex(t => t.index === event.charIndex - starts[i - first]);
       const words = visibleWords();
       paintWord(words[index - (tokens.length - words.length)]);
     };
@@ -966,6 +988,7 @@
       synthFails = 0; state.idx = firstFailIdx; activate(firstFailIdx); setPlaying(false);
       post({ type: 'noSystemVoice', lang: tagBase(v.lang), anyVoices: true, error: String(e.error || 'unknown') });
     };
+    const first = i;
     speechSynthesis.speak(u);
   }
   function restartUtterance() {
@@ -1435,9 +1458,12 @@
         return;
       }
       const t = e.target;
-      if (document.body.classList.contains('review-mode') && t?.closest('.seg') && e.key === ' ') {
+      if (document.body.classList.contains('review-mode') && (e.code === 'Space' || e.key === ' ') &&
+          !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !openPopInfo &&
+          !t?.closest?.('input, select, textarea, [contenteditable="true"]')) {
         e.preventDefault();
-        togglePlay();
+        e.stopPropagation();
+        if (!e.repeat) togglePlay();
         return;
       }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -1550,6 +1576,7 @@
     if (state.engine === 'browser') initSynthVoices();
     setManual(!!m.manual);
     if (manual) { renderManual(); return; }
+    if (m.review && document.activeElement === document.body) $('reader-wrap').focus({preventScroll:true});
     if (!SEGMENTS.length) return;
 
     // starting point: explicit cursor anchor > stored resume position > top
@@ -1615,13 +1642,14 @@
     if (state.playing) {
       activate(idx);
       if (state.engine === 'browser') {
-        if (idx !== oldIdx) speak(idx); // utterance onend was bound to the old index
+        if (nativeUtterance || idx !== oldIdx) speak(idx);
       } else {
         // if nothing is audibly playing we were waiting on synth — wait for the new one
         if (!audio.src || audio.paused || audio.ended) waitingFor = idx;
         requestSynth(idx); for (let k = 1; k <= PREFETCH; k++) requestSynth(idx + k);
       }
     } else {
+      if (nativeUtterance) speechSynthesis.cancel(); // rebuild the spoken text on resume after edits
       const f = state.following;
       state.following = false; // re-render while paused must not yank the viewport
       activate(idx);

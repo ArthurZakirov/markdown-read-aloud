@@ -14,7 +14,7 @@ test('preserves local Markdown and HTML images and strips remote image sources',
   assert.equal(doc.querySelector('[onerror]'), null);
 });
 
-function reader(t: TestContext, markdown: string, engine = 'edge', review = false) {
+function reader(t: TestContext, markdown: string, engine = 'edge', review = false, nativeMac = false) {
   const dom = new JSDOM('<div id="app"></div>', { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
@@ -43,6 +43,7 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
     }
   }
   Object.assign(window, {
+    __nativeMac: nativeMac,
     Audio: FakeAudio,
     SpeechSynthesisUtterance: class {
       constructor(public text: string) {}
@@ -82,8 +83,21 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
     return players.at(-1)!;
   };
   send({ type: 'load', manual: !review, review, autoplay: false, html: renderMarkdownHtml(markdown), engine, locale: 'en-US' });
-  return { key, element, requests, lastRequest, reply, players, send, utterances };
+  return { key, element, requests, lastRequest, reply, players, send, utterances, messages };
 }
+
+test('Space starts one native utterance across English bullets and pauses without restarting it', t => {
+  const r = reader(t, '- Alpha beta.\n- Gamma delta.', 'browser', true, true);
+  r.key('Space');
+  const speech = r.messages.filter(m => m.type === 'nativeSpeak');
+  assert.deepEqual(speech.map(m => m.text), ['Alpha beta. Gamma delta.']);
+  r.key('Space', true);
+  assert.equal(r.messages.filter(m => m.type === 'nativePause').length, 0);
+  r.key('Space');
+  assert.equal(r.messages.filter(m => m.type === 'nativePause').length, 1);
+  r.key('Space');
+  assert.equal(r.messages.filter(m => m.type === 'nativeResume').length, 1);
+});
 
 const scriptText = 'This is the first sentence. This is the **second** sentence. This is the [third](https://example.com) sentence. This is the fourth sentence. This is the fifth sentence.';
 
