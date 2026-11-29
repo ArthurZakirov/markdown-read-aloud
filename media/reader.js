@@ -283,12 +283,20 @@
         if (diagram && window.mermaid) {
           window.mermaid.initialize({startOnLoad:false, securityLevel:'strict', suppressErrorRendering:true, htmlLabels:false});
           void renderDiagram(block, diagram.textContent);
+        } else if (diagram) {
+          block.textContent = diagram.textContent.trim();
+          block.classList.add('mermaid');
+          block.style.all = 'unset';
+        } else {
+          const code = block.querySelector('code');
+          if (code) window.highlightReaderFence?.(code);
         }
         return;
       }
       if (block.closest('pre')) return;
       wrapBlock(block);
     });
+    if (root.querySelector('.mermaid')) window.dispatchEvent(new Event('vscode.markdown.updateContent'));
     document.body.classList.toggle('no-segments', SEGMENTS.length === 0);
     wordsPrefix = new Array(SEGMENTS.length + 1).fill(0);
     for (let i = 0; i < SEGMENTS.length; i++) {

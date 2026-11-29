@@ -17,6 +17,7 @@ const common = {
 };
 
 const builds = [
+  { ...common, entryPoints:['media/highlight-entry.js'], outfile:'dist/highlight.js', platform:'browser' },
   {
     ...common,
     entryPoints: ['src/extension.ts'],

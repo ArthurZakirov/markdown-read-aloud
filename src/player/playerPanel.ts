@@ -145,6 +145,11 @@ export class PlayerPanel {
   }
 
   private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, private readonly customEditor = false) {
+    const nativeMermaid = vscode.extensions.getExtension('vscode.mermaid-markdown-features');
+    if (nativeMermaid) panel.webview.options = {
+      ...panel.webview.options,
+      localResourceRoots: [...(panel.webview.options.localResourceRoots ?? []), vscode.Uri.joinPath(nativeMermaid.extensionUri, 'markdown-preview-out')],
+    };
     this.panel = panel;
     this.context = context;
     this.extensionUri = context.extensionUri;
@@ -606,6 +611,13 @@ export class PlayerPanel {
     const js = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'reader.js'));
     const breaksJs = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'sentenceBreaks.js'));
     const css = readFileSync(vscode.Uri.joinPath(this.extensionUri, 'media', 'reader.css').fsPath, 'utf8');
+    const markdown = vscode.extensions.getExtension('vscode.markdown-language-features');
+    const colors = markdown ? readFileSync(vscode.Uri.joinPath(markdown.extensionUri,'media','highlight.css').fsPath,'utf8') : '';
+    const mermaid = vscode.extensions.getExtension('vscode.mermaid-markdown-features');
+    const config = vscode.workspace.getConfiguration('markdown-mermaid');
+    const settings = Object.fromEntries(['darkModeTheme','lightModeTheme','maxTextSize','resizable','maxHeight'].map(key => [key,config.get(key)]));
+    settings.clickDrag = config.get('mouseNavigation.enabled');
+    settings.showControls = config.get('controls.show');
     const csp = [
       `default-src 'none'`,
       `media-src blob: data:`,
@@ -626,13 +638,19 @@ export class PlayerPanel {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <style>${this.fontFaceCss()}</style>
 <style>${css}</style>
+<style>${colors}
+:root { --reader-preview-font-size: ${Number(vscode.workspace.getConfiguration('markdown.preview').get('fontSize',14))}px;
+        --reader-preview-line-height: ${Number(vscode.workspace.getConfiguration('markdown.preview').get('lineHeight',1.6))}; }
+</style>
 <title>${esc(L.title)}</title>
 </head>
 <body class="hide-badges">
   <div id="app"></div>
+  <span id="markdown-mermaid" hidden data-config="${esc(JSON.stringify(settings))}"></span>
   <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
   <script nonce="${n}">window.__l10n=${l10nBlob};window.__nativeMac=${process.platform === 'darwin'};window.__uiLocale=${JSON.stringify(uiLang)};</script>
-  <script nonce="${n}" src="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'mermaid.min.js'))}"></script>
+  <script nonce="${n}" src="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'highlight.js'))}"></script>
+  ${mermaid ? `<script nonce="${n}" type="module" src="${webview.asWebviewUri(vscode.Uri.joinPath(mermaid.extensionUri,'markdown-preview-out','index.js'))}"></script>` : `<script nonce="${n}" src="${webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri,'dist','mermaid.min.js'))}"></script>`}
   <script nonce="${n}" src="${breaksJs}"></script>
   <script nonce="${n}" src="${js}"></script>
 </body>

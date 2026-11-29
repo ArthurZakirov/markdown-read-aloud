@@ -256,6 +256,21 @@ html:not([data-theme="study"]) .review-mode.vscode-light {
 #doc code { font-family: var(--f-mono); font-size: .85em; background: var(--code-bg); color: var(--code-ink); border-radius: 6px; padding: .1em .4em; }
 #doc pre { background: var(--code-bg); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1.05rem 1.2rem; overflow-x: auto; margin: 0 0 1.4rem; }
 #doc pre code { background: none; padding: 0; color: var(--code-ink); font-size: .9rem; line-height: 1.65; }
+#doc pre:not(.mermaid) {
+  font-size: var(--reader-preview-font-size, 14px);
+  line-height: var(--reader-preview-line-height, 1.6);
+  padding: 16px;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+  border: 1px solid var(--vscode-widget-border);
+}
+#doc pre code {
+  display: inline-block;
+  font: 1em/1.357 var(--vscode-editor-font-family, monospace);
+  border-radius: 4px;
+  color: var(--vscode-editor-foreground);
+  tab-size: 4;
+}
 #doc blockquote { margin: 0 0 1.35rem; padding: .85rem 1.15rem; border-left: 3px solid var(--accent); border-radius: var(--r-md);
   background: color-mix(in oklab, var(--accent) 5%, var(--surface)); color: var(--ink); font-style: italic; }
 #doc blockquote > :first-child { margin-top: 0; }
