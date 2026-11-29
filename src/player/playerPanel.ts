@@ -284,7 +284,7 @@ export class PlayerPanel {
     this.updateStatus(false);
   }
 
-  control(action: 'playpause' | 'stop') {
+  control(action: 'playpause' | 'play' | 'stop') {
     this.post({ type: 'control', action });
   }
 
