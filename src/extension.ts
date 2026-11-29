@@ -2,11 +2,21 @@ import * as vscode from 'vscode';
 import { PlayerPanel } from './player/playerPanel';
 import { titleFor } from './reader';
 
+function localDocument(uri: vscode.Uri) {
+  if (uri.scheme === 'untitled' || (uri.scheme === 'file' && !uri.authority)) return true;
+  void vscode.window.showInformationMessage('The offline reader can open local files and untitled documents.');
+  return false;
+}
+
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(vscode.window.registerCustomEditorProvider(
     'markdownReadAloudLocal.reviewEditor',
     {
       async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel) {
+        if (!localDocument(document.uri)) {
+          panel.webview.html = '<p>The offline reader requires a local document.</p>';
+          return;
+        }
         PlayerPanel.openReviewEditor(context, document, panel);
         if (panel.active) await expandReviewGroup();
       },
@@ -32,6 +42,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 async function resolveDocument(uriArg?: vscode.Uri): Promise<vscode.TextDocument | undefined> {
   if (uriArg) {
+    if (!localDocument(uriArg)) return;
     try {
       return await vscode.workspace.openTextDocument(uriArg);
     } catch {
@@ -39,9 +50,10 @@ async function resolveDocument(uriArg?: vscode.Uri): Promise<vscode.TextDocument
     }
   }
   const editor = vscode.window.activeTextEditor;
-  if (editor) return editor.document;
+  if (editor) return localDocument(editor.document.uri) ? editor.document : undefined;
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
   if (input instanceof vscode.TabInputCustom && /\.md$/i.test(input.uri.path)) {
+    if (!localDocument(input.uri)) return;
     return vscode.workspace.openTextDocument(input.uri);
   }
   vscode.window.showErrorMessage(vscode.l10n.t('Read Aloud: open a Markdown file first.'));
@@ -89,6 +101,7 @@ async function readFromCursor(context: vscode.ExtensionContext) {
     return;
   }
   const doc = editor.document;
+  if (!localDocument(doc.uri)) return;
   const source = doc.getText();
   if (!source.trim()) {
     vscode.window.showInformationMessage(vscode.l10n.t('Read Aloud: nothing readable found in this document.'));
@@ -105,6 +118,7 @@ async function readSelection(context: vscode.ExtensionContext) {
   if (!editor || editor.selection.isEmpty) {
     return readFromCursor(context);
   }
+  if (!localDocument(editor.document.uri)) return;
   const source = editor.document.getText(editor.selection);
   if (!source.trim()) {
     vscode.window.showInformationMessage(vscode.l10n.t('Read Aloud: nothing readable in the selection.'));

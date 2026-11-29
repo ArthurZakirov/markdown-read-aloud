@@ -2,7 +2,7 @@
   "name": "markdown-read-aloud-local",
   "displayName": "Markdown Read Aloud — Local",
   "description": "Read Markdown with installed macOS voices. Offline playback and word highlighting.",
-  "version": "1.19.14",
+  "version": "1.19.15",
   "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {
@@ -11,9 +11,6 @@
   },
   "bugs": {
     "url": "https://github.com/ArthurZakirov/markdown-read-aloud/issues"
-  },
-  "sponsor": {
-    "url": "https://ko-fi.com/robinreiche"
   },
   "homepage": "https://github.com/ArthurZakirov/markdown-read-aloud#readme",
   "qna": "marketplace",
@@ -36,7 +33,6 @@
     "listen to documentation",
     "proofread",
     "speech",
-    "edge tts",
     "language detection",
     "multilingual",
     "markdown reader",
@@ -273,7 +269,6 @@
   "dependencies": {
     "eld": "^2.0.3",
     "mermaid": "12.4.0",
-    "msedge-tts": "^2.1.0",
     "rehype-raw": "7.0.0",
     "rehype-sanitize": "^6.0.0",
     "rehype-stringify": "^10.0.1",

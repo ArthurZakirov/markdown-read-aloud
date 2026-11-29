@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { readLocalImage } from './localImage';
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Gender } from '../types';
@@ -113,7 +116,6 @@ export class PlayerPanel {
       return PlayerPanel.commandPanel;
     }
     const roots = [vscode.Uri.joinPath(context.extensionUri, 'media'), vscode.Uri.joinPath(context.extensionUri, 'dist')];
-    for (const f of vscode.workspace.workspaceFolders ?? []) roots.push(f.uri);
     const panel = vscode.window.createWebviewPanel(
       PlayerPanel.viewType,
       vscode.l10n.t('Read Aloud'),
@@ -135,8 +137,6 @@ export class PlayerPanel {
       localResourceRoots: [
         vscode.Uri.joinPath(context.extensionUri, 'media'),
         vscode.Uri.joinPath(context.extensionUri, 'dist'),
-        vscode.Uri.joinPath(doc.uri, '..'),
-        ...(vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri),
       ],
     };
     const reader = new PlayerPanel(panel, context, true);
@@ -202,20 +202,6 @@ export class PlayerPanel {
     const anchorText = typeof opts.startOffset === 'number' ? anchorFrom(source, opts.startOffset) : undefined;
     const resume = docKey && !anchorText ? this.positions()[docKey] : undefined;
 
-    let baseHref = '';
-    if (opts.docUri) {
-      this.panel.webview.options = {
-        enableScripts: true,
-        localResourceRoots: ['media', 'dist'].map(dir => vscode.Uri.joinPath(this.extensionUri, dir))
-          .concat(vscode.Uri.joinPath(opts.docUri, '..'), (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri)),
-      };
-      try {
-        baseHref = this.panel.webview.asWebviewUri(vscode.Uri.joinPath(opts.docUri, '..')).toString() + '/';
-      } catch {
-        /* untitled or virtual documents have no folder */
-      }
-    }
-
     const html = renderMarkdownHtml(source);
     this.panel.title = title;
     if (!this.customEditor) this.panel.reveal(opts.review ? vscode.ViewColumn.Active : PlayerPanel.openColumn(), !opts.manual && !opts.review);
@@ -224,7 +210,6 @@ export class PlayerPanel {
       html,
       title,
       docKey,
-      baseHref,
       engine: 'browser',
       rate: cfg.get<number>('speed', 3),
       volume: cfg.get<number>('volume', 1),
@@ -284,10 +269,19 @@ export class PlayerPanel {
 
   private async onMessage(m: any) {
     switch (m?.type) {
+      case 'localImage': {
+        const doc = this.docUri;
+        if (!doc || doc.scheme !== 'file' || doc.authority || typeof m.src !== 'string') break;
+        const roots = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file' && !f.uri.authority);
+        const data = await readLocalImage(m.src, dirname(doc.fsPath), roots.map(f => f.uri.fsPath));
+        if (data && this.docUri === doc) this.post({type:'localImage', id:m.id, data});
+        break;
+      }
       case 'nativeSpeak': {
         if (process.platform !== 'darwin' || typeof m.text !== 'string') break;
         this.nativeSpeech?.kill();
-        const child = spawn(vscode.Uri.joinPath(this.extensionUri, 'dist', 'speech').fsPath, [], {stdio:'pipe'});
+        const helper = vscode.Uri.joinPath(this.extensionUri, 'dist', 'speech').fsPath;
+        const child = spawn('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', helper], {stdio:'pipe'});
         this.nativeSpeech = child;
         const finish = (ok: boolean) => {
           if (this.nativeSpeech !== child) return;
@@ -580,11 +574,11 @@ export class PlayerPanel {
     };
   }
 
-  private fontFaceCss(webview: vscode.Webview): string {
+  private fontFaceCss(): string {
     const base = vscode.Uri.joinPath(this.extensionUri, 'media', 'fonts');
     return Object.entries(FONT_FILES)
       .map(([file, [family, weight, style]]) => {
-        const uri = webview.asWebviewUri(vscode.Uri.joinPath(base, file));
+        const uri = 'data:font/woff2;base64,' + readFileSync(vscode.Uri.joinPath(base, file).fsPath).toString('base64');
         return `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(${uri}) format('woff2');}`;
       })
       .join('\n');
@@ -599,14 +593,17 @@ export class PlayerPanel {
     const uiLang = vscode.env.language || 'en';
     const js = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'reader.js'));
     const breaksJs = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'sentenceBreaks.js'));
-    const css = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'reader.css'));
+    const css = readFileSync(vscode.Uri.joinPath(this.extensionUri, 'media', 'reader.css').fsPath, 'utf8');
     const csp = [
       `default-src 'none'`,
       `media-src blob: data:`,
-      `img-src ${webview.cspSource} data:`,
-      `style-src ${webview.cspSource} 'unsafe-inline'`,
+      `connect-src 'none'`,
+      `form-action 'none'`,
+      `base-uri 'none'`,
+      `img-src data:`,
+      `style-src 'unsafe-inline'`,
       `script-src 'nonce-${n}'`,
-      `font-src ${webview.cspSource}`,
+      `font-src data:`,
     ].join('; ');
 
     return `<!DOCTYPE html>
@@ -615,8 +612,8 @@ export class PlayerPanel {
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style>${this.fontFaceCss(webview)}</style>
-<link href="${css}" rel="stylesheet" />
+<style>${this.fontFaceCss()}</style>
+<style>${css}</style>
 <title>${esc(L.title)}</title>
 </head>
 <body class="hide-badges">

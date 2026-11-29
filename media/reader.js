@@ -732,6 +732,18 @@
   });
   let loadGen = 0; // bumped per 'load' so late audio from the previous document is dropped
   let docHtml = ''; // rendered document before segmentation, to segment it again
+  let imageId = 0;
+  function displayDocument(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    for (const image of template.content.querySelectorAll('img[src]')) {
+      const src = image.getAttribute('src');
+      image.removeAttribute('src');
+      image.dataset.localImage = String(++imageId);
+      post({type:'localImage', id:imageId, src});
+    }
+    $('doc').replaceChildren(template.content);
+  }
   function requestSynth(i) {
     if (state.engine === 'browser') return;
     if (i < 0 || i >= SEGMENTS.length) return;
@@ -1418,6 +1430,11 @@
   window.addEventListener('message', (e) => {
     const m = e.data; if (!m) return;
     switch (m.type) {
+      case 'localImage': {
+        const image = Number.isSafeInteger(m.id) && $('doc').querySelector('[data-local-image="' + m.id + '"]');
+        if (image && typeof m.data === 'string' && m.data.startsWith('data:image/')) image.src = m.data;
+        break;
+      }
       case 'nativeEvent': {
         if (!nativeUtterance || m.id !== nativeId) break;
         const u = nativeUtterance;
@@ -1473,10 +1490,8 @@
     $('doctitle').textContent = m.title || L.title;
     $('doctitle').title = m.title || '';
     state.docKey = m.docKey || '';
-    const base = $('doc-base') || (() => { const b = document.createElement('base'); b.id = 'doc-base'; document.head.appendChild(b); return b; })();
-    base.href = m.baseHref || '';
     docHtml = m.html || '';
-    $('doc').innerHTML = docHtml;
+    displayDocument(docHtml);
     buildSegments($('doc'));
     decorateHeadings();
     document.querySelectorAll('[data-act="prev"], [data-act="toggle"], [data-act="next"]').forEach((b) => b.disabled = !SEGMENTS.length);
@@ -1534,7 +1549,7 @@
     clearAudioCache();
     lastSentIdx = -1;
     docHtml = m.html;
-    $('doc').innerHTML = m.html;
+    displayDocument(m.html);
     buildSegments($('doc'));
     decorateHeadings();
     document.querySelectorAll('[data-act="prev"], [data-act="toggle"], [data-act="next"]').forEach((b) => b.disabled = !SEGMENTS.length);

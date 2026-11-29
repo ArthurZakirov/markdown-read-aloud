@@ -28,6 +28,9 @@ const LINED = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'bl
 function rehypeSourceLines() {
   return (tree: any) => {
     visit(tree, 'element', (node: any) => {
+      if (node.tagName === 'a' && !String(node.properties?.href ?? '').startsWith('#')) {
+        delete node.properties.href;
+      }
       if (node.tagName === 'img') {
         const src = String(node.properties?.src ?? '').trim();
         if (/^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(src)) delete node.properties.src;
