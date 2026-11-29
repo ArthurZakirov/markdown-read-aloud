@@ -7,7 +7,7 @@ import { renderMarkdownHtml } from '../src/markdown/render';
 
 const script = (file: string) => readFileSync(join(__dirname, '..', 'media', file), 'utf8');
 
-function reader(t: TestContext, markdown: string, engine = 'edge') {
+function reader(t: TestContext, markdown: string, engine = 'edge', review = false) {
   const dom = new JSDOM('<div id="app"></div>', { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
@@ -74,11 +74,21 @@ function reader(t: TestContext, markdown: string, engine = 'edge') {
     send({ ...request, type: 'audio', bytes: new Uint8Array([1, 2, 3]) });
     return players.at(-1)!;
   };
-  send({ type: 'load', manual: true, autoplay: false, html: renderMarkdownHtml(markdown), engine, locale: 'en-US' });
+  send({ type: 'load', manual: !review, review, autoplay: false, html: renderMarkdownHtml(markdown), engine, locale: 'en-US' });
   return { key, element, requests, lastRequest, reply, players, send, utterances };
 }
 
 const scriptText = 'This is the first sentence. This is the **second** sentence. This is the [third](https://example.com) sentence. This is the fourth sentence. This is the fifth sentence.';
+
+test('opening Review prepares every sentence once while playback stays paused', (t) => {
+  const r = reader(t, scriptText, 'edge', true);
+  for (let id = 0; id < 5; id++) {
+    assert.deepEqual(r.requests().map(request => request.id), Array.from({ length: id + 1 }, (_, i) => i));
+    r.reply();
+  }
+  assert.equal(r.requests().length, 5);
+  assert.ok(r.players.every(player => player.paused));
+});
 
 test('manual completion waits ten seconds without fetching or playing the next sentence', async (t) => {
   const r = reader(t, scriptText);

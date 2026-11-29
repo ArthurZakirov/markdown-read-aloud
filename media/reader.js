@@ -31,7 +31,7 @@
   ];
   const THEMES = ['auto', 'study', 'daylight', 'paper'];
   const COMFORTS = ['compact', 'cozy', 'wide', 'flat'];
-  const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 2, 3, 3.5];
+  const SPEED_PRESETS = [1, 1.5, 2, 2.5, 3, 3.5];
 
   const saved = vscode.getState() || {};
   const state = {
@@ -67,6 +67,13 @@
   const requested = new Set();
   let waitingFor = -1;
   const PREFETCH = 2;
+  const wordCues = new Map();
+  let prepareCursor = 0;
+  function prepareNext() {
+    if (manual || state.engine === 'browser' || !document.body.classList.contains('review-mode') || requested.size) return;
+    while (prepareCursor < SEGMENTS.length && urlCache.has(prepareCursor)) prepareCursor++;
+    if (prepareCursor < SEGMENTS.length) requestSynth(prepareCursor++);
+  }
   let manual = false;
   let manualAdvanced = false;
   let manualAudio = null;
@@ -574,6 +581,7 @@
     if (!p) sendPosition(true);
   }
   function activate(i) {
+    resetWordHighlight();
     if (manual) { renderManual(); return; }
     SEGMENTS.forEach((s) => s.el.classList.remove('speaking'));
     const seg = SEGMENTS[i]; if (!seg) return;
@@ -627,9 +635,56 @@
     try { audio.currentTime = 0; } catch (_) {}
     const p = audio.play(); if (p && p.catch) p.catch(() => setPlaying(false));
   }
+  let frame = 0, painted = null, ranges = [];
+  function resetWordHighlight() {
+    window.cancelAnimationFrame?.(frame);
+    window.CSS?.highlights?.delete('spoken-word');
+    painted = null;
+    ranges = [];
+  }
+  function visibleWords() {
+    const segment = SEGMENTS[state.idx]?.el;
+    if (!segment || ranges.length) return ranges;
+    const walker = document.createTreeWalker(segment, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) {
+      if (node.parentElement.closest('.langbadge,button,.sec-meta')) continue;
+      for (const match of node.data.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)) {
+        const range = new Range();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        ranges.push({ word: match[0].toLowerCase(), range });
+      }
+    }
+    return ranges;
+  }
+  function paintWord(entry) {
+    if (painted === entry || !CSS.highlights || !state.settings.highlight) return;
+    painted = entry;
+    if (entry) CSS.highlights.set('spoken-word', new Highlight(entry.range));
+    else CSS.highlights.delete('spoken-word');
+  }
+  audio.addEventListener('playing', () => {
+    if (!window.CSS?.highlights) return;
+    cancelAnimationFrame(frame);
+    const words = visibleWords();
+    let cursor = 0;
+    const cues = (wordCues.get(state.idx) || []).map(cue => {
+      const token = cue.word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      const index = words.findIndex((w, i) => i >= cursor && w.word === token);
+      if (index >= 0) cursor = index + 1;
+      return { start: cue.start, entry: words[index] };
+    });
+    function tick() {
+      if (audio.paused || audio.ended) return;
+      paintWord(cues.findLast(cue => cue.start <= audio.currentTime)?.entry);
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+  });
   let loadGen = 0; // bumped per 'load' so late audio from the previous document is dropped
   let docHtml = ''; // rendered document before segmentation, to segment it again
   function requestSynth(i) {
+    if (state.engine === 'browser') return;
     if (i < 0 || i >= SEGMENTS.length) return;
     if (urlCache.has(i) || requested.has(i)) return;
     requested.add(i); post({ type:'synth', id:i, gen: loadGen, text: SEGMENTS[i].text });
@@ -643,6 +698,8 @@
     const url = URL.createObjectURL(blob);
     const old = urlCache.get(m.id); if (old) URL.revokeObjectURL(old);
     urlCache.set(m.id, url);
+    if (m.words) wordCues.set(m.id, m.words);
+    prepareNext();
     if (state.idx === m.id) updateLangChip(m.id);
     if (state.playing && state.idx === m.id && waitingFor === m.id) { waitingFor = -1; startAudio(url); }
   }
@@ -656,6 +713,7 @@
     if (typeof m.gen === 'number' && m.gen !== loadGen) return;
     requested.delete(m.id);
     if (state.playing && state.idx === m.id) advance();
+    prepareNext();
   }
   function doPlay() {
     if (manual) { stepManual(0); return; }
@@ -670,6 +728,7 @@
   function doPause() { if (manual) { stopManual(); return; } setPlaying(false); if (state.engine !== 'browser') audio.pause(); else speechSynthesis.pause(); }
   function togglePlay() { state.playing ? doPause() : doPlay(); }
   function doStop() {
+    resetWordHighlight();
     if (manual) { stopManual(); return; }
     setPlaying(false);
     if (state.engine !== 'browser') stopAudioEl(); else speechSynthesis.cancel();
@@ -678,6 +737,7 @@
     disarmSleep(); updateProgress();
   }
   function finishAll() {
+    resetWordHighlight();
     setPlaying(false);
     state.idx = 0; state.ended = true;
     SEGMENTS.forEach((s) => s.el.classList.remove('speaking'));
@@ -769,6 +829,13 @@
     const u = new SpeechSynthesisUtterance(SEGMENTS[i].text);
     u.rate = Math.min(3.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
     u.voice = v; u.lang = v.lang;
+    u.onboundary = event => {
+      if (manual || seq !== speakSeq || state.idx !== i || event.name !== 'word') return;
+      const tokens = [...SEGMENTS[i].text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
+      const index = tokens.findIndex(t => t.index === event.charIndex);
+      const words = visibleWords();
+      paintWord(words[index - (tokens.length - words.length)]);
+    };
     u.onstart = () => {
       if (manual && seq === speakSeq) $('manual-sentence').classList.add('manual-speaking');
     };
@@ -799,7 +866,13 @@
     if (manual) return;
     if (state.engine === 'browser' && state.playing && speechSynthesis.speaking) { speechSynthesis.cancel(); speak(state.idx); }
   }
-  function clearAudioCache() { for (const u of urlCache.values()) URL.revokeObjectURL(u); urlCache.clear(); localeById.clear(); requested.clear(); waitingFor = -1; }
+  function clearAudioCache() {
+    resetWordHighlight();
+    wordCues.clear();
+    prepareCursor = 0;
+    for (const u of urlCache.values()) URL.revokeObjectURL(u);
+    urlCache.clear(); localeById.clear(); requested.clear(); waitingFor = -1;
+  }
 
   /* ---------------- follow / detach (teleprompter) ---------------- */
   function detachFollow() { if (!state.following) return; state.following = false; updateFollowPill(); }
@@ -1372,7 +1445,13 @@
     if (m.autoplay === false) {
       state.idx = start; activate(start);
       if (resumed) showResumePill();
-      requestSynth(start); for (let k = 1; k <= PREFETCH; k++) requestSynth(start + k);
+      if (m.review) {
+        requestSynth(start);
+        prepareNext();
+      } else {
+        requestSynth(start);
+        for (let k = 1; k <= PREFETCH; k++) requestSynth(start + k);
+      }
     } else {
       playAt(start);
       if (resumed) showResumePill();
@@ -1428,6 +1507,7 @@
       activate(idx);
       state.following = f;
       wrap.scrollTop = scrollTop;
+      prepareNext();
     }
     updateProgress();
   }
@@ -1455,6 +1535,7 @@
   }
 
   function onVoiceUi(m) {
+    loadGen++;
     if (manual) stopManual();
     clearAudioCache();
     vu = { autoLang:m.autoLang, locale:m.locale, localeName:m.localeName, locales:m.locales, voicePair:m.voicePair, allVoices:m.allVoices, currentVoice:m.currentVoice, gender:m.gender };
@@ -1464,6 +1545,7 @@
     if (state.playing) playAt(state.idx);
     else if (state.engine !== 'browser') stopAudioEl();
     else speechSynthesis.cancel();
+    prepareNext();
   }
   function switchToBrowser() { if (manual) stopManual(); state.engine = 'browser'; audio.pause(); initSynthVoices(); if (state.playing) speak(state.idx); }
   /* explicit engine switch from the host (user chose it in a notification) */
@@ -1473,6 +1555,7 @@
     clearAudioCache(); // cached blobs are from the previous engine
     if (state.engine === 'browser') { audio.pause(); initSynthVoices(); if (state.playing) speak(state.idx); }
     else { speechSynthesis.cancel(); if (state.playing) playAt(state.idx); }
+    prepareNext();
   }
 
   /* ---------------- boot ---------------- */

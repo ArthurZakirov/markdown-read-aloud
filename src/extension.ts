@@ -6,6 +6,15 @@ import { exportDocumentAudio } from './export/exportAudio';
 import { showUpdateNote } from './updateNote';
 
 export function activate(context: vscode.ExtensionContext) {
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider(
+    'markdownReadAloud.reviewEditor',
+    {
+      resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel) {
+        PlayerPanel.openReviewEditor(context, document, panel);
+      },
+    },
+    { webviewOptions: { retainContextWhenHidden: true } },
+  ));
   const reg = (id: string, fn: (...a: any[]) => any) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));
 
@@ -14,9 +23,9 @@ export function activate(context: vscode.ExtensionContext) {
   reg('markdownReadAloud.record', () => readDocument(context, undefined, true));
   reg('markdownReadAloud.readFromCursor', () => readFromCursor(context));
   reg('markdownReadAloud.readSelection', () => readSelection(context));
-  reg('markdownReadAloud.stop', () => PlayerPanel.current?.control('stop'));
+  reg('markdownReadAloud.stop', () => PlayerPanel.playbackTarget?.control('stop'));
   reg('markdownReadAloud.togglePlayPause', () => {
-    if (PlayerPanel.current) PlayerPanel.current.control('playpause');
+    if (PlayerPanel.playbackTarget) PlayerPanel.playbackTarget.control('playpause');
     else vscode.window.showInformationMessage(vscode.l10n.t('Read Aloud: no active player. Run "Read Aloud: Read Document" to start.'));
   });
   reg('markdownReadAloud.openPlayer', () => readDocument(context));

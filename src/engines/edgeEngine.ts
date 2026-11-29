@@ -63,6 +63,9 @@ function xmlEscape(s: string): string {
  * (offsets and durations in 100 ns ticks). 0 when there is none or one does not
  * parse, which leaves the audio untouched.
  */
+export type WordCue = { start: number; word: string };
+export const edgeWordCues = new WeakMap<Buffer, WordCue[]>();
+
 export function speechEndSec(messages: string[]): number {
   let end = 0;
   for (const m of messages) {
@@ -215,7 +218,19 @@ export class EdgeEngine implements TtsEngine {
       audioStream.on('data', (c: Buffer) => chunks.push(c));
       audioStream.on('end', () => {
         clearTimeout(timer);
-        resolve(trimPadding(Buffer.concat(chunks), speechEndSec(metadata)));
+        const clip = trimPadding(Buffer.concat(chunks), speechEndSec(metadata));
+        const cues: WordCue[] = [];
+        for (const message of metadata) {
+          try {
+            for (const event of JSON.parse(message).Metadata ?? []) {
+              if (event.Type === 'WordBoundary' && typeof event.Data?.text?.Text === 'string' && Number.isFinite(event.Data.Offset)) {
+                cues.push({ start: event.Data.Offset / 1e7, word: event.Data.text.Text });
+              }
+            }
+          } catch { /* Malformed optional metadata must not interrupt playback. */ }
+        }
+        edgeWordCues.set(clip, cues);
+        resolve(clip);
       });
       audioStream.on('error', (e: Error) => {
         clearTimeout(timer);

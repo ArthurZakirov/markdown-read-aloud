@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import type { Gender, TtsEngine } from '../types';
-import { EdgeEngine } from '../engines/edgeEngine';
+import { EdgeEngine, edgeWordCues, WordCue } from '../engines/edgeEngine';
 import {
   SupertonicHttpEngine,
   SUPERTONIC_MAX_INPUT_LENGTH,
@@ -83,6 +83,9 @@ export interface OpenOptions {
  */
 export class PlayerPanel {
   static current: PlayerPanel | undefined;
+  private static speaking: PlayerPanel | undefined;
+  static get playbackTarget() { return PlayerPanel.speaking ?? PlayerPanel.current; }
+  private static commandPanel: PlayerPanel | undefined;
   private static readonly viewType = 'markdownReadAloud.reader';
   private static status: vscode.StatusBarItem | undefined;
 
@@ -108,6 +111,7 @@ export class PlayerPanel {
   private isSelection = false;
   private lastLoad: any = null;
   private readyCount = 0;
+  private clipWords = new WeakMap<ArrayBuffer, WordCue[]>();
 
   private generation = 0; // bumped on voice/lang/gender change to discard stale synths
   private manualMode = false;
@@ -128,9 +132,10 @@ export class PlayerPanel {
 
   static show(context: vscode.ExtensionContext, review = false): PlayerPanel {
     const column = review ? vscode.ViewColumn.Active : PlayerPanel.openColumn();
-    if (PlayerPanel.current) {
-      PlayerPanel.current.panel.reveal(column, true);
-      return PlayerPanel.current;
+    if (PlayerPanel.commandPanel) {
+      PlayerPanel.commandPanel.panel.reveal(column, true);
+      PlayerPanel.current = PlayerPanel.commandPanel;
+      return PlayerPanel.commandPanel;
     }
     const roots = [vscode.Uri.joinPath(context.extensionUri, 'media')];
     for (const f of vscode.workspace.workspaceFolders ?? []) roots.push(f.uri);
@@ -145,10 +150,25 @@ export class PlayerPanel {
       }
     );
     PlayerPanel.current = new PlayerPanel(panel, context);
+    PlayerPanel.commandPanel = PlayerPanel.current;
     return PlayerPanel.current;
   }
 
-  private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext) {
+  static openReviewEditor(context: vscode.ExtensionContext, doc: vscode.TextDocument, panel: vscode.WebviewPanel) {
+    panel.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [
+        vscode.Uri.joinPath(context.extensionUri, 'media'),
+        vscode.Uri.joinPath(doc.uri, '..'),
+        ...(vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri),
+      ],
+    };
+    const reader = new PlayerPanel(panel, context, true);
+    if (panel.active) PlayerPanel.current = reader;
+    reader.open(doc.getText(), doc.uri.path.split('/').pop() || doc.fileName, { docUri: doc.uri, review: true });
+  }
+
+  private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, private readonly customEditor = false) {
     this.panel = panel;
     this.context = context;
     this.extensionUri = context.extensionUri;
@@ -157,6 +177,12 @@ export class PlayerPanel {
     this.autoLang = cfg.get<boolean>('perParagraphLanguage', false);
     this.panel.webview.html = this.getHtml(this.panel.webview);
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    this.panel.onDidChangeViewState(() => {
+      if (panel.active && PlayerPanel.current !== this) {
+        PlayerPanel.current = this;
+        this.updateStatus(this.playing);
+      }
+    }, null, this.disposables);
     this.panel.webview.onDidReceiveMessage((m) => this.onMessage(m), null, this.disposables);
     // live re-render while the source document is edited (like the built-in preview)
     vscode.workspace.onDidChangeTextDocument((e) => this.onDocChanged(e), null, this.disposables);
@@ -189,7 +215,7 @@ export class PlayerPanel {
     this.autoLang = cfg.get<boolean>('perParagraphLanguage', false);
     this.setEngine(this.resolveEngine(cfg));
     this.supertonicFailureNotified = false;
-    if (!opts.manual && this.engineId === 'supertonic') {
+    if (!opts.review && !opts.manual && this.engineId === 'supertonic') {
       // availability probe (no document text) so setup problems surface immediately
       void this.hostEngine()
         .warm('', '')
@@ -198,7 +224,7 @@ export class PlayerPanel {
     this.docLocale = autoDetect ? detectLocale(source, fallback).locale : fallback;
     this.activeLocale = this.docLocale;
     this.currentVoice = pickVoice(this.docLocale, this.gender, this.overrides());
-    if (!opts.manual && this.engineId === 'edge') {
+    if (!opts.review && !opts.manual && this.engineId === 'edge') {
       // Open the Edge connection while VS Code builds the reader webview (about
       // 1.7 s), so the first sentence no longer waits for the handshake (about
       // 0.5 s) on top. A failure here is left to the first synth, which retries
@@ -230,7 +256,7 @@ export class PlayerPanel {
 
     const html = renderMarkdownHtml(source);
     this.panel.title = title;
-    this.panel.reveal(opts.review ? vscode.ViewColumn.Active : PlayerPanel.openColumn(), !opts.manual && !opts.review);
+    if (!this.customEditor) this.panel.reveal(opts.review ? vscode.ViewColumn.Active : PlayerPanel.openColumn(), !opts.manual && !opts.review);
     this.lastLoad = {
       type: 'load',
       html,
@@ -238,7 +264,7 @@ export class PlayerPanel {
       docKey,
       baseHref,
       engine: this.engineId,
-      rate: cfg.get<number>('speed', 1),
+      rate: cfg.get<number>('speed', 3),
       volume: cfg.get<number>('volume', 1),
       settings: {
         codeBlocks: cfg.get<string>('codeBlocks', 'announce'),
@@ -330,6 +356,12 @@ export class PlayerPanel {
         this.savePosition(m);
         break;
       case 'playState':
+        if (m.playing) {
+          if (PlayerPanel.speaking !== this) PlayerPanel.speaking?.control('stop');
+          PlayerPanel.speaking = this;
+        } else if (PlayerPanel.speaking === this) {
+          PlayerPanel.speaking = undefined;
+        }
         this.updateStatus(!!m.playing);
         break;
       case 'openSource':
@@ -490,7 +522,11 @@ export class PlayerPanel {
 
   // ---- status bar mini-player ----------------------------------------------
 
+  private playing = false;
+
   private updateStatus(playing: boolean) {
+    this.playing = playing;
+    if (PlayerPanel.current !== this) return;
     if (!PlayerPanel.status) {
       PlayerPanel.status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
       PlayerPanel.status.command = 'markdownReadAloud.togglePlayPause';
@@ -579,6 +615,8 @@ export class PlayerPanel {
       try {
         const buf = await this.hostEngine().synth(clean, voice, locale);
         const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+        const words = edgeWordCues.get(buf);
+        if (words) this.clipWords.set(ab, words);
         this.hadSuccess = true;
         this.cache.set(key, ab); // LRU, capped by entries and total bytes
         if (gen === this.generation) this.sendAudio(id, ab, loadGen, locale);
@@ -615,7 +653,7 @@ export class PlayerPanel {
   }
 
   private sendAudio(id: number, ab: ArrayBuffer, gen: number, locale: string) {
-    this.post({ type: 'audio', id, gen, locale, mime: this.hostEngine().mime, bytes: ab });
+    this.post({ type: 'audio', id, gen, locale, mime: this.hostEngine().mime, bytes: ab, words: this.clipWords.get(ab) });
   }
 
   private overrides(): Record<string, string> {
@@ -814,8 +852,12 @@ export class PlayerPanel {
     this.disposed = true;
     if (this.cameraView) void this.setCameraView(false);
     if (this.updateTimer) clearTimeout(this.updateTimer);
-    PlayerPanel.current = undefined;
-    PlayerPanel.status?.hide();
+    if (PlayerPanel.current === this) {
+      PlayerPanel.current = undefined;
+      PlayerPanel.status?.hide();
+    }
+    if (PlayerPanel.commandPanel === this) PlayerPanel.commandPanel = undefined;
+    if (PlayerPanel.speaking === this) PlayerPanel.speaking = undefined;
     this.engine?.dispose();
     this.panel.dispose();
     while (this.disposables.length) this.disposables.pop()?.dispose();
