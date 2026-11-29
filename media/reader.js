@@ -738,6 +738,7 @@
     template.innerHTML = html;
     for (const image of template.content.querySelectorAll('img[src]')) {
       const src = image.getAttribute('src');
+      if (/^data:image\//i.test(src)) continue;
       image.removeAttribute('src');
       image.dataset.localImage = String(++imageId);
       post({type:'localImage', id:imageId, src});
@@ -1433,6 +1434,7 @@
       case 'localImage': {
         const image = Number.isSafeInteger(m.id) && $('doc').querySelector('[data-local-image="' + m.id + '"]');
         if (image && typeof m.data === 'string' && m.data.startsWith('data:image/')) image.src = m.data;
+        else if (image) image.replaceWith(document.createTextNode([image.alt, 'Image unavailable. Check the local path, format, and 32 MiB size limit.'].filter(Boolean).join(' — ')));
         break;
       }
       case 'nativeEvent': {
@@ -1641,6 +1643,12 @@
   applyTheme(); applyFont(); applyComfort(); applyAmbient(); applyBadgesPref(); applyRate(); applyVolume();
   // sentence click → read from there; Alt+Click → open the source line in the editor
   document.addEventListener('click', (e) => {
+    const localLink = e.target.closest?.('a[data-local-link]');
+    if (localLink && !e.altKey) {
+      e.preventDefault();
+      post({type:'openLocalLink', path:localLink.dataset.localLink});
+      return;
+    }
     const seg = e.target.closest && e.target.closest('.seg'); if (!seg) return;
     if (e.altKey) {
       const lineEl = seg.closest('[data-line]') || (e.target.closest && e.target.closest('[data-line]'));

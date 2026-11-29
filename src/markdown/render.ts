@@ -29,11 +29,22 @@ function rehypeSourceLines() {
   return (tree: any) => {
     visit(tree, 'element', (node: any) => {
       if (node.tagName === 'a' && !String(node.properties?.href ?? '').startsWith('#')) {
-        delete node.properties.href;
+        const destination = String(node.properties.href ?? '');
+        if (/\.md$/i.test(destination) && !/^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(destination)) {
+          node.properties.dataLocalLink = destination;
+          node.properties.href = '#';
+        } else {
+          node.properties.title = 'Destination (offline): ' + destination;
+          delete node.properties.href;
+        }
       }
       if (node.tagName === 'img') {
         const src = String(node.properties?.src ?? '').trim();
-        if (/^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(src)) delete node.properties.src;
+        const embedded = /^data:image\/(?:png|gif|jpeg|webp|avif);base64,[a-z\d+/=\s]+$/i.test(src);
+        if (!embedded && /^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(src)) {
+          delete node.properties.src;
+          node.properties.alt = [node.properties.alt, 'Image blocked in offline mode'].filter(Boolean).join(' — ');
+        }
         delete node.properties.srcSet;
       }
       const line = node.position?.start?.line;
@@ -47,8 +58,10 @@ function rehypeSourceLines() {
 
 const schema = {
   ...defaultSchema,
+  protocols: {...defaultSchema.protocols, src: [...(defaultSchema.protocols?.src ?? []), 'data']},
   attributes: {
     ...defaultSchema.attributes,
+    a: [...(defaultSchema.attributes?.a ?? []), 'dataLocalLink'],
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'dataLine'],
   },
 };

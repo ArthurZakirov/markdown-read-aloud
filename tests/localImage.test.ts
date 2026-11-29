@@ -23,6 +23,13 @@ test('loads a local image and refuses external URLs and symlinks outside the doc
 test('remote links retain their label without a navigation target', () => {
   const html = renderMarkdownHtml('[documentation](https://example.org) and [section](#section)');
   assert.match(html, />documentation<\/a>/);
-  assert.doesNotMatch(html, /https:\/\/example/);
+  assert.doesNotMatch(html, /href="https:/);
+  assert.match(html, /title="Destination \(offline\): https:\/\/example.org"/);
   assert.match(html, /href="#section"/);
+});
+
+test('embedded raster images survive sanitization and local Markdown links use reader navigation', () => {
+  const html = renderMarkdownHtml('<img src="data:image/png;base64,iVBORw0KGgo=">\n\n[Notes](notes.md)');
+  assert.match(html, /src="data:image\/png;base64,iVBORw0KGgo="/);
+  assert.match(html, /data-local-link="notes.md"/);
 });

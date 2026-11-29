@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { readLocalImage } from './localImage';
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -269,12 +269,24 @@ export class PlayerPanel {
 
   private async onMessage(m: any) {
     switch (m?.type) {
+      case 'openLocalLink': {
+        if (this.docUri?.scheme !== 'file' || this.docUri.authority || typeof m.path !== 'string') break;
+        try {
+          const file = decodeURIComponent(m.path);
+          if (!/\.md$/i.test(file) || /[\\\x00-\x1f]|^\/\/|^[a-z][a-z\d+.-]*:/i.test(file)) break;
+          await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(resolve(dirname(this.docUri.fsPath), file)), 'markdownReadAloudLocal.reviewEditor');
+        } catch { void vscode.window.showWarningMessage('Could not open the linked local Markdown file.'); }
+        break;
+      }
       case 'localImage': {
         const doc = this.docUri;
-        if (!doc || doc.scheme !== 'file' || doc.authority || typeof m.src !== 'string') break;
+        if (!doc || doc.scheme !== 'file' || doc.authority || typeof m.src !== 'string') {
+          this.post({type:'localImage', id:m.id});
+          break;
+        }
         const roots = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file' && !f.uri.authority);
         const data = await readLocalImage(m.src, dirname(doc.fsPath), roots.map(f => f.uri.fsPath));
-        if (data && this.docUri === doc) this.post({type:'localImage', id:m.id, data});
+        if (this.docUri === doc) this.post({type:'localImage', id:m.id, data});
         break;
       }
       case 'nativeSpeak': {

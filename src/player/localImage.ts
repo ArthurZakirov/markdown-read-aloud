@@ -11,11 +11,14 @@ export async function readLocalImage(src: string, directory: string, folders: st
   try {
     const decoded = decodeURIComponent(src.split(/[?#]/, 1)[0]);
     if (decoded.startsWith('//') || decoded.includes('\\')) return;
+
     const file = await realpath(path.resolve(directory, decoded));
     const mime = types[path.extname(file).toLowerCase()];
     if (!mime) return;
+
     const roots = await Promise.all([directory, ...folders].map(root => realpath(root).catch(() => undefined)));
     if (!roots.some(root => root && file.startsWith(root.endsWith(path.sep) ? root : root + path.sep))) return;
+
     const handle = await open(file, 'r');
     try {
       const stat = await handle.stat();
