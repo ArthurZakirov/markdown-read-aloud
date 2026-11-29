@@ -13,7 +13,7 @@
   "config.engine.enum.supertonic": "Supertonic — voci neurali offline tramite un server locale che avvii tu stesso con \"supertonic serve\" (il primo avvio scarica ~260 MB di modelli; poi è completamente locale). Se il server non è in esecuzione, la lettura si ferma con istruzioni — il testo non viene mai inviato online in silenzio",
   "config.engine.enum.browser": "Voci di sistema tramite il motore del browser — funzionano offline, qualità inferiore (ultima risorsa)",
   "config.preferredGender.description": "Genere vocale preferito quando si seleziona automaticamente una voce per una lingua.",
-  "config.speed.description": "Velocità di riproduzione predefinita (0.5×–2.5×). Regolabile in tempo reale nel lettore.",
+  "config.speed.description": "Velocità di riproduzione predefinita (0.5×–3.5×). Regolabile in tempo reale nel lettore.",
   "config.volume.description": "Volume di riproduzione predefinito (0–1). Regolabile in tempo reale nel lettore.",
   "config.autoDetectLanguage.description": "Rileva automaticamente la lingua principale del documento e scegli una voce corrispondente.",
   "config.perParagraphLanguage.description": "Cambia la voce per ogni paragrafo in base alla lingua del paragrafo (per documenti multilingue). Disattivato per impostazione predefinita: una voce coerente è più facile da seguire. Attivabile in tempo reale nel lettore. Nota: le voci contrassegnate come \"multilingue\" nell'elenco delle voci (incluse quelle predefinite per inglese, tedesco e francese) pronunciano una frase in un'altra lingua con la pronuncia di quella lingua, anche quando questa opzione è disattivata. Per una sola lingua in tutto il documento, scegli una voce senza questa indicazione.",

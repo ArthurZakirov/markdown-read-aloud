@@ -13,7 +13,7 @@
   "config.engine.enum.supertonic": "Supertonic — voix neuronales hors ligne via un serveur local que vous démarrez vous-même avec \"supertonic serve\" (le premier démarrage télécharge ~260 Mo de modèles ; ensuite tout est local). Si le serveur ne tourne pas, la lecture s'arrête avec des instructions — le texte n'est jamais envoyé en ligne silencieusement",
   "config.engine.enum.browser": "Voix système via le moteur du navigateur — fonctionne hors ligne, qualité inférieure (en dernier recours)",
   "config.preferredGender.description": "Genre de voix préféré lors de la sélection automatique d'une voix pour une langue.",
-  "config.speed.description": "Vitesse de lecture par défaut (0.5×–2.5×). Réglable en direct dans le lecteur.",
+  "config.speed.description": "Vitesse de lecture par défaut (0.5×–3.5×). Réglable en direct dans le lecteur.",
   "config.volume.description": "Volume de lecture par défaut (0–1). Réglable en direct dans le lecteur.",
   "config.autoDetectLanguage.description": "Détecter automatiquement la langue principale du document et choisir une voix correspondante.",
   "config.perParagraphLanguage.description": "Changer de voix par paragraphe pour correspondre à la langue de chaque paragraphe (documents multilingues). Désactivé par défaut : une voix unique et constante est plus facile à suivre. Activable en direct dans le lecteur. Remarque : les voix marquées « multilingue » dans la liste des voix (dont les voix par défaut pour l'anglais, l'allemand et le français) prononcent une phrase dans une autre langue avec la prononciation de cette langue, même lorsque cette option est désactivée. Pour une seule langue du début à la fin, choisissez une voix sans cette mention.",

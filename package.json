@@ -1,8 +1,8 @@
 {
   "name": "markdown-read-aloud-recording",
   "displayName": "Markdown Read Aloud — Recording",
-  "description": "Read Markdown files aloud with free, high-quality neural voices — no API key, no sign-up. Text-to-speech (TTS) with automatic language detection across 75 languages, live 0.5×–2.5× speed, read from cursor/selection/heading, and sentence highlighting. Great for proofreading and listening to docs and READMEs.",
-  "version": "1.19.1",
+  "description": "Read Markdown files aloud with free, high-quality neural voices — no API key, no sign-up. Text-to-speech (TTS) with automatic language detection across 75 languages, live 0.5×–3.5× speed, read from cursor/selection/heading, and sentence highlighting. Great for proofreading and listening to docs and READMEs.",
+  "version": "1.19.2",
   "publisher": "ArthurZakirov",
   "license": "MIT",
   "repository": {
@@ -74,6 +74,11 @@
   "contributes": {
     "commands": [
       {
+        "command": "markdownReadAloud.review",
+        "title": "Review Markdown",
+        "icon": "$(book)"
+      },
+      {
         "command": "markdownReadAloud.record",
         "title": "Read Aloud: Open Manual Sentence Mode"
       },
@@ -114,6 +119,11 @@
     ],
     "menus": {
       "editor/title": [
+        {
+          "command": "markdownReadAloud.review",
+          "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
+          "group": "navigation@0"
+        },
         {
           "command": "markdownReadAloud.readDocument",
           "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
@@ -213,7 +223,7 @@
           "type": "number",
           "default": 1,
           "minimum": 0.5,
-          "maximum": 2.5,
+          "maximum": 3.5,
           "description": "%config.speed.description%"
         },
         "markdownReadAloud.volume": {

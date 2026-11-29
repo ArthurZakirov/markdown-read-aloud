@@ -79,6 +79,32 @@ body {
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 #app { height: 100%; display: flex; flex-direction: column; }
+#review-outline { display: none; }
+.review-mode:not(.manual-mode) #app {
+  display: grid;
+  grid-template-columns: clamp(8rem, 22%, 18rem) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.review-mode #bar { grid-column: 1 / -1; }
+.review-mode:not(.manual-mode) #review-outline {
+  display: flex; flex-direction: column; gap: .7rem; overflow: auto;
+  grid-area: 2 / 1; padding: 1rem .55rem; border-right: 1px solid var(--rule);
+}
+#review-outline label { font-size: .82rem; }
+#review-outline select { color: var(--ink); background: var(--bg); max-width: 100%; }
+#review-links button {
+  display: block; width: 100%; text-align: left; overflow-wrap: anywhere;
+  background: transparent; color: var(--ink); border: 0; padding: .4rem;
+  font: inherit; font-size: .88rem; cursor: pointer;
+}
+#review-links button[aria-current] { background: var(--seg-hl); box-shadow: inset 3px 0 var(--focus); font-weight: bold; }
+.review-mode #reader-wrap { grid-area: 2 / 2; min-width: 0; }
+.review-mode #doc > * { margin-inline-start: var(--section-indent); }
+.review-mode #doc table { display: block; max-width: calc(100% - var(--section-indent)); overflow-x: auto; }
+.review-mode #doc h2 { color: var(--vscode-symbolIcon-classForeground, var(--ink)); }
+.review-mode #doc h3 { color: var(--vscode-symbolIcon-functionForeground, var(--ink)); }
+.review-mode #doc :is(h4,h5,h6) { color: var(--vscode-symbolIcon-variableForeground, var(--ink)); }
+.preset-row { flex-wrap: wrap; }
 
 /* ================= top bar — one calm line ================= */
 #bar { position: relative; z-index: var(--z-bar); background: var(--barbg);

@@ -31,7 +31,7 @@
   ];
   const THEMES = ['auto', 'study', 'daylight', 'paper'];
   const COMFORTS = ['compact', 'cozy', 'wide', 'flat'];
-  const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 2];
+  const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 2, 3, 3.5];
 
   const saved = vscode.getState() || {};
   const state = {
@@ -132,6 +132,11 @@
         </div>
         <div id="manual-stage"><div id="manual-sentence" aria-live="polite"></div></div>
       </section>
+      <nav id="review-outline" aria-label="Document outline">
+        <strong>Outline</strong>
+        <label>Show through <select id="review-depth"><option value="6">All levels</option><option value="2">H2</option><option value="3">H3</option></select></label>
+        <div id="review-links"></div>
+      </nav>
       <div id="reader-wrap">
         <article id="reader" data-font="serif" data-comfort="cozy">
           <div id="empty-note">${esc(L.nothingToRead)}</div>
@@ -169,7 +174,7 @@
       </div>
 
       <div class="pop mini" id="spop" role="dialog" aria-label="${esc(L.speed)}">
-        <div class="slider-row"><input type="range" id="rate" min="0.5" max="2.5" step="0.05" value="1" aria-label="${esc(L.speed)}"><span class="val" id="ratev">1.0×</span></div>
+        <div class="slider-row"><input type="range" id="rate" min="0.5" max="3.5" step="0.05" value="1" aria-label="${esc(L.speed)}"><span class="val" id="ratev">1.0×</span></div>
         <div class="preset-row" id="speed-presets">${SPEED_PRESETS.map((p) => `<button data-rate="${p}">${fmtRate(p)}</button>`).join('')}</div>
       </div>
 
@@ -353,7 +358,8 @@
 
   /* ---------------- headings: collapse + read-section + reading time ---------------- */
   function decorateHeadings() {
-    document.querySelectorAll('#doc h1, #doc h2, #doc h3').forEach((h) => {
+    buildOutline();
+    document.querySelectorAll('#doc :is(h1,h2,h3,h4,h5,h6)').forEach((h) => {
       const chev = document.createElement('button');
       chev.className = 'chev'; chev.type = 'button';
       chev.title = L.toggleSection; chev.setAttribute('aria-label', L.toggleSection); chev.setAttribute('aria-expanded', 'true');
@@ -384,17 +390,69 @@
     c.querySelectorAll('.chev, .read-here, .sec-meta, .langbadge').forEach((n) => n.remove());
     return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
   }
+  let outline = [];
+  function buildOutline() {
+    outline = [];
+    const links = $('review-links');
+    links.replaceChildren();
+    if (!document.body.classList.contains('review-mode')) return;
+    let level = 1;
+    for (const block of $('doc').children) {
+      if (/^H[1-6]$/.test(block.tagName)) {
+        level = Number(block.tagName[1]);
+        const button = document.createElement('button');
+        button.textContent = headingText(block);
+        button.style.paddingInlineStart = (8 + (level - 1) * 10) + 'px';
+        button.onclick = () => {
+          ensureVisible(block);
+          toggleCollapse(block, false);
+          block.scrollIntoView({ block: 'start' });
+          markSection(block);
+        };
+        links.append(button);
+        outline.push({ heading: block, button, level });
+      }
+      block.style.setProperty('--section-indent', Math.min(level - 1, 4) * 0.7 + 'rem');
+    }
+    if (!outline.length) links.textContent = 'No headings';
+    $('review-depth').onchange = applyDepth;
+    applyDepth();
+    markSection(outline[0]?.heading);
+  }
+  function applyDepth() {
+    const depth = Number($('review-depth').value);
+    for (const { heading } of outline) toggleCollapse(heading, false);
+    for (const { heading, level } of outline) {
+      if (level >= depth && depth < 6) toggleCollapse(heading, true);
+    }
+  }
+  function markSection(active) {
+    for (const { heading, button } of outline) {
+      if (heading === active) button.setAttribute('aria-current', 'location');
+      else button.removeAttribute('aria-current');
+    }
+  }
   function sectionEls(h) { const d = +h.tagName[1]; const els = []; let n = h.nextElementSibling; while (n && !(/^H[1-6]$/.test(n.tagName) && +n.tagName[1] <= d)) { els.push(n); n = n.nextElementSibling; } return els; }
   function toggleCollapse(h, force) {
     const c = force != null ? force : !(h.dataset.collapsed === '1');
     h.dataset.collapsed = c ? '1' : '0';
-    sectionEls(h).forEach((e) => e.style.display = c ? 'none' : '');
+    if (outline.length && h.parentElement === $('doc')) {
+      const ancestors = [];
+      for (const block of $('doc').children) {
+        if (/^H[1-6]$/.test(block.tagName)) {
+          const level = Number(block.tagName[1]);
+          while (ancestors.length && ancestors.at(-1) >= level) ancestors.pop();
+          block.style.display = ancestors.length ? 'none' : '';
+          if (block.dataset.collapsed === '1') ancestors.push(level);
+        } else block.style.display = ancestors.length ? 'none' : '';
+      }
+    } else sectionEls(h).forEach((e) => e.style.display = c ? 'none' : '');
     const ch = h.querySelector('.chev');
     if (ch) { ch.classList.toggle('rot', c); ch.setAttribute('aria-expanded', String(!c)); }
   }
   function ensureVisible(el) {
     if (el.offsetParent !== null) return;
-    document.querySelectorAll('#doc h1,#doc h2,#doc h3').forEach((h) => {
+    document.querySelectorAll('#doc :is(h1,h2,h3,h4,h5,h6)').forEach((h) => {
       if (h.dataset.collapsed === '1' && sectionEls(h).some((s) => s.contains(el))) toggleCollapse(h, false);
     });
   }
@@ -520,6 +578,11 @@
     SEGMENTS.forEach((s) => s.el.classList.remove('speaking'));
     const seg = SEGMENTS[i]; if (!seg) return;
     ensureVisible(seg.el);
+    if (outline.length && state.following) {
+      const current = outline.filter(({ heading }) => heading.contains(seg.el) ||
+        (heading.compareDocumentPosition(seg.el) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+      markSection(current?.heading);
+    }
     if (state.settings.highlight) {
       seg.el.classList.add('speaking');
       if (state.following) scrollToSeg(seg);
@@ -704,7 +767,7 @@
       return;
     }
     const u = new SpeechSynthesisUtterance(SEGMENTS[i].text);
-    u.rate = Math.min(2.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
+    u.rate = Math.min(3.5, Math.max(0.5, state.rate)); u.volume = state.muted ? 0 : state.volume;
     u.voice = v; u.lang = v.lang;
     u.onstart = () => {
       if (manual && seq === speakSeq) $('manual-sentence').classList.add('manual-speaking');
@@ -753,6 +816,11 @@
   let settleTimer = 0;
   function onScroll() {
     const wrap = $('reader-wrap');
+    if (outline.length && !(state.playing && state.following && performance.now() <= autoScrollUntil)) {
+      const top = wrap.getBoundingClientRect().top + 24;
+      const entry = outline.filter(({ heading }) => heading.offsetParent && heading.getBoundingClientRect().top <= top).pop();
+      markSection((entry || outline[0]).heading);
+    }
     $('bar').classList.toggle('scrolled', wrap.scrollTop > 4);
     if (!state.playing) return;
     if (state.following) {
@@ -966,7 +1034,7 @@
   }
   let speedPersist = 0;
   function setRate(r, persist) {
-    state.rate = Math.min(2.5, Math.max(0.5, Math.round(r * 100) / 100));
+    state.rate = Math.min(3.5, Math.max(0.5, Math.round(r * 100) / 100));
     applyRate();
     if (persist) {
       clearTimeout(speedPersist);
@@ -1189,6 +1257,11 @@
         return;
       }
       const t = e.target;
+      if (document.body.classList.contains('review-mode') && t?.closest('.seg') && e.key === ' ') {
+        e.preventDefault();
+        togglePlay();
+        return;
+      }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       // 2) Enter/Space on a focused sentence reads from there
       if (t && t.classList && t.classList.contains('seg') && (e.key === 'Enter' || e.key === ' ')) {
@@ -1237,6 +1310,8 @@
   });
 
   function onLoad(m) {
+    document.body.classList.toggle('review-mode', !!m.review);
+    $('review-depth').value = '6';
     if (manual) { stopManual(); manualAdvanced = false; }
     // fully stop whatever the previous document was doing
     stopAudioEl();

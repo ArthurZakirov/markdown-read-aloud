@@ -13,7 +13,7 @@
   "config.engine.enum.supertonic": "Supertonic – neuronale Offline-Stimmen über einen lokalen Server, den Sie selbst mit \"supertonic serve\" starten (der erste Start lädt ~260 MB Modelldateien herunter; danach vollständig lokal). Läuft der Server nicht, stoppt das Vorlesen mit Anweisungen – Text wird nie stillschweigend online gesendet",
   "config.engine.enum.browser": "Systemstimmen über die Browser-Engine – funktioniert offline, geringere Qualität (letzte Option)",
   "config.preferredGender.description": "Bevorzugtes Geschlecht der Stimme bei der automatischen Auswahl einer Stimme für eine Sprache.",
-  "config.speed.description": "Standard-Wiedergabegeschwindigkeit (0.5×–2.5×). Im Player live anpassbar.",
+  "config.speed.description": "Standard-Wiedergabegeschwindigkeit (0.5×–3.5×). Im Player live anpassbar.",
   "config.volume.description": "Standard-Wiedergabelautstärke (0–1). Im Player live anpassbar.",
   "config.autoDetectLanguage.description": "Die Hauptsprache des Dokuments automatisch erkennen und eine passende Stimme wählen.",
   "config.perParagraphLanguage.description": "Die Stimme pro Absatz wechseln, passend zur Sprache jedes Absatzes (für mehrsprachige Dokumente). Standardmäßig aus: einer durchgehenden Stimme lässt sich leichter folgen. Im Player live umschaltbar. Hinweis: Stimmen, die in der Stimmenliste als „mehrsprachig“ markiert sind (darunter die Standardstimmen für Englisch, Deutsch und Französisch), sprechen einen Satz in einer anderen Sprache auch bei ausgeschalteter Option in dieser Sprache aus. Für durchgehend eine Sprache wählen Sie eine Stimme ohne diese Markierung.",

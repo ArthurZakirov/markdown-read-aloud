@@ -65,6 +65,7 @@ interface StoredPosition {
 export interface OpenOptions {
   docUri?: vscode.Uri;
   manual?: boolean;
+  review?: boolean;
   /** character offset in `source` to start reading from (read-from-cursor) */
   startOffset?: number;
   isSelection?: boolean;
@@ -125,8 +126,8 @@ export class PlayerPanel {
     return where === 'active' ? vscode.ViewColumn.Active : vscode.ViewColumn.Beside;
   }
 
-  static show(context: vscode.ExtensionContext): PlayerPanel {
-    const column = PlayerPanel.openColumn();
+  static show(context: vscode.ExtensionContext, review = false): PlayerPanel {
+    const column = review ? vscode.ViewColumn.Active : PlayerPanel.openColumn();
     if (PlayerPanel.current) {
       PlayerPanel.current.panel.reveal(column, true);
       return PlayerPanel.current;
@@ -229,7 +230,7 @@ export class PlayerPanel {
 
     const html = renderMarkdownHtml(source);
     this.panel.title = title;
-    this.panel.reveal(PlayerPanel.openColumn(), !opts.manual);
+    this.panel.reveal(opts.review ? vscode.ViewColumn.Active : PlayerPanel.openColumn(), !opts.manual && !opts.review);
     this.lastLoad = {
       type: 'load',
       html,
@@ -248,7 +249,8 @@ export class PlayerPanel {
       prefs: this.context.globalState.get(PREFS_KEY) ?? null,
       resume: resume ? { idx: resume.idx, total: resume.total, text: resume.text } : null,
       anchorText: anchorText ?? null,
-      autoplay: !opts.manual,
+      autoplay: !opts.manual && !opts.review,
+      review: !!opts.review,
       manual: !!opts.manual,
       ...this.voiceUiPayload(),
     };
@@ -361,7 +363,7 @@ export class PlayerPanel {
       case 'persistSpeed': {
         const n = Number(m.value);
         if (!Number.isFinite(n)) break;
-        const v = Math.min(2.5, Math.max(0.5, n));
+        const v = Math.min(3.5, Math.max(0.5, n));
         await vscode.workspace.getConfiguration('markdownReadAloud').update('speed', v, vscode.ConfigurationTarget.Global);
         break;
       }

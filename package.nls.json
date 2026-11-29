@@ -13,7 +13,7 @@
   "config.engine.enum.supertonic": "Supertonic — offline neural voices via a local server you start yourself with \"supertonic serve\" (first start downloads ~260 MB of model files; after that it is fully local). If the server is not running, reading stops with instructions — text is never silently sent online",
   "config.engine.enum.browser": "System voices via the browser engine — works offline, lower quality (last resort)",
   "config.preferredGender.description": "Preferred voice gender when auto-selecting a voice for a language.",
-  "config.speed.description": "Default playback speed (0.5×–2.5×). Adjustable live in the player.",
+  "config.speed.description": "Default playback speed (0.5×–3.5×). Adjustable live in the player.",
   "config.volume.description": "Default playback volume (0–1). Adjustable live in the player.",
   "config.autoDetectLanguage.description": "Detect the document's main language automatically and pick a matching voice.",
   "config.perParagraphLanguage.description": "Switch the voice per paragraph to match each paragraph's language (for mixed-language docs). Off by default: one consistent voice is easier to follow. Toggle live in the player. Note: voices marked \"multilingual\" in the voice list (including the defaults for English, German and French) still read a sentence in another language with that language's pronunciation, even when this is off. For one language throughout, pick a voice without that label.",
