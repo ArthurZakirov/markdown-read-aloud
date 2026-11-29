@@ -12,8 +12,8 @@ const end = src.indexOf('  function restartUtterance()');
 assert.ok(start >= 0 && end > start, 'system-voice block not found in media/reader.js');
 const block = src.slice(start, end);
 
-type Voice = { name: string; lang: string; default: boolean };
-const V = (name: string, lang: string): Voice => ({ name, lang, default: false });
+type Voice = { name: string; lang: string; default: boolean; localService: boolean };
+const V = (name: string, lang: string): Voice => ({ name, lang, default: false, localService: true });
 
 class FakeSynth {
   spoken: any[] = [];
@@ -56,6 +56,17 @@ const lastSpoken = (s: FakeSynth) => s.spoken[s.spoken.length - 1];
 
 const deOnly = [V('Hedda', 'de-DE'), V('Katja', 'de-DE')];
 const deEn = [V('Hedda', 'de-DE'), V('George', 'en-GB'), V('Zira', 'en-US')];
+
+test('prefers installed premium speech and pauses with only remote voices', () => {
+  const remote = { ...V('Remote Premium', 'en-US'), localService: false };
+  const mixed = reader([remote, ...deEn, V('Ava (Premium)', 'en-US')]);
+  mixed.speak(0);
+  assert.equal(lastSpoken(mixed.synth).voice.name, 'Ava (Premium)');
+  const unavailable = reader([remote]);
+  unavailable.speak(0);
+  assert.equal(unavailable.synth.spoken.length, 0);
+  assert.equal(unavailable.state.playing, false);
+});
 
 test('an English document never gets a German voice: it pauses and says why (issue #5)', () => {
   const r = reader(deOnly);

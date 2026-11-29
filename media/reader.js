@@ -116,7 +116,6 @@
           <button class="btn" data-act="prev" title="${esc(L.prev)} (←)" aria-label="${esc(L.prev)}">${I.prev}</button>
           <button class="btn play" data-act="toggle" aria-pressed="false" aria-label="${esc(L.play)}" title="${esc(L.play)} (Space)">${I.play}</button>
           <button class="btn" data-act="next" title="${esc(L.next)} (→)" aria-label="${esc(L.next)}">${I.next}</button>
-          <button class="btn dl" data-act="download" title="${esc(L.download)}" aria-label="${esc(L.download)}">${I.download}</button>
         </div>
         <div class="title-block">
           <div class="doc-title" id="doctitle">${esc(L.title)}</div>
@@ -154,11 +153,11 @@
 
       <div class="pop" id="pop" role="dialog" aria-label="${esc(L.settings)}">
         <div class="grp"><span class="lbl">${esc(L.voice)}</span>
-          <div class="seg-ctl" id="gender" style="width:max-content">
+          <span>Installed macOS voice · Premium preferred</span><div id="gender" hidden>
             <button data-g="female" aria-pressed="true">${esc(L.female)}</button><button data-g="male" aria-pressed="false">${esc(L.male)}</button></div>
           <label class="toggle"><input type="checkbox" id="autolang" checked> ${esc(L.autoLangLabel)}</label>
           <select id="lang" aria-label="${esc(L.language)}"></select>
-          <select id="voice" aria-label="${esc(L.voice)}"></select>
+          <select hidden id="voice" aria-label="${esc(L.voice)}"></select>
         </div>
         <div class="grp"><span class="lbl">${esc(L.playback)}</span>
           <span class="lbl" style="text-transform:none;letter-spacing:0">${esc(L.sleepTimer)}</span>
@@ -177,7 +176,6 @@
           <div class="mini-row"><button class="btn" id="collapse-all" title="${esc(L.collapseAll)}" aria-label="${esc(L.collapseAll)}">−</button><button class="btn" id="expand-all" title="${esc(L.expandAll)}" aria-label="${esc(L.expandAll)}">+</button></div>
           <span class="hint">${esc(L.openInEditor)}</span>
         </div>
-        <button class="support" id="support" type="button" title="${esc(L.supportHint)}">${I.coffee} ${esc(L.support)}</button>
       </div>
 
       <div class="pop mini" id="spop" role="dialog" aria-label="${esc(L.speed)}">
@@ -815,7 +813,9 @@
       wait.then(() => { if (seq === speakSeq && state.playing && state.idx === i && state.engine === 'browser') speak(i); });
       return;
     }
-    const vs = speechSynthesis.getVoices();
+    const quality = voice => /premium/i.test(voice.voiceURI + voice.name) ? 2 : /enhanced/i.test(voice.voiceURI + voice.name) ? 1 : 0;
+    const vs = speechSynthesis.getVoices().filter(voice => voice.localService === true)
+      .sort((a, b) => quality(b) - quality(a));
     const v = synthVoiceFor(vs, i);
     if (!v) {
       // No voice for the document language. Never speak without u.voice and u.lang:
@@ -1233,7 +1233,6 @@
       else if (a === 'prev') playAt(state.idx - 1);
       else if (a === 'next') playAt(state.idx + 1);
       else if (a === 'gear') togglePop($('pop'), el);
-      else if (a === 'download') post({ type:'exportAudio' });
       else if (a === 'edit') {
         const seg = SEGMENTS[state.idx];
         const lineEl = seg && seg.el.closest ? seg.el.closest('[data-line]') : null;
@@ -1262,7 +1261,6 @@
     $('expand-all').onclick = () => document.querySelectorAll('#doc h1,#doc h2,#doc h3').forEach((h) => toggleCollapse(h, false));
     $('follow-btn').onclick = () => attachFollow();
     $('startover-btn').onclick = () => { hideResumePill(); playAt(0); };
-    $('support').onclick = () => post({ type:'openSupport' });
 
     const rate = $('rate');
     rate.oninput = (e) => setRate(parseFloat(e.target.value), true);

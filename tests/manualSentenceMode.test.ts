@@ -41,7 +41,7 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
       constructor(public text: string) {}
     },
     speechSynthesis: {
-      getVoices: () => [{ lang: 'en-US', name: 'English' }],
+      getVoices: () => [{ lang: 'en-US', name: 'English', localService: true }],
       cancel: () => { speaking = false; },
       speak(u: SpeechSynthesisUtterance) {
         assert.equal(speaking, false);

@@ -1,18 +1,8 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
-import type { Gender, TtsEngine } from '../types';
-import { EdgeEngine, edgeWordCues, WordCue } from '../engines/edgeEngine';
-import {
-  SupertonicHttpEngine,
-  SUPERTONIC_MAX_INPUT_LENGTH,
-  supertonicVoiceForGender,
-} from '../engines/supertonicHttpEngine';
-import { AudioCache } from './audioCache';
+import type { Gender } from '../types';
 import { renderMarkdownHtml } from '../markdown/render';
-import { normalizeForSpeech, applyPronunciations } from '../markdown/normalize';
-import { detectLocale, detectReliableLocale } from '../languageDetector';
-import { exportDocumentAudio } from '../export/exportAudio';
-import { KOFI_URL } from '../updateNote';
+import { detectLocale } from '../languageDetector';
 import {
   allCuratedLocales,
   curatedPair,
@@ -44,16 +34,10 @@ const FONT_FILES: Record<string, [string, number, 'normal' | 'italic']> = {
   'ibm-plex-mono-latin-500-normal.woff2': ['IBM Plex Mono', 500, 'normal'],
 };
 
-const POSITIONS_KEY = 'markdownReadAloud.positions';
-const PREFS_KEY = 'markdownReadAloud.readerPrefs';
+const POSITIONS_KEY = 'markdownReadAloudLocal.positions';
+const PREFS_KEY = 'markdownReadAloudLocal.readerPrefs';
 const MAX_POSITIONS = 24;
 
-type EngineId = 'edge' | 'supertonic' | 'browser';
-
-/** Hard host-side cap on webview `synth` text — the webview is not a security boundary. */
-const MAX_SYNTH_INPUT = 5000;
-const MAX_CACHE_ENTRIES = 600;
-const MAX_CACHE_BYTES = 128 * 1024 * 1024; // WAV chunks are big; bound bytes, not just entries
 
 interface StoredPosition {
   idx: number;
@@ -76,8 +60,7 @@ export interface OpenOptions {
 /**
  * The reader webview: renders the Markdown document as clean prose and reads it
  * aloud with sentence-synced highlighting. The webview owns segmentation and
- * playback; this host renders the HTML and answers per-sentence synthesis
- * requests with Edge neural voices (eld picks the language per sentence).
+ * playback with installed system voices. The host renders the document.
  *
  * Kept the class name + `current`/`control()` so the command layer is unchanged.
  */
@@ -86,7 +69,7 @@ export class PlayerPanel {
   private static speaking: PlayerPanel | undefined;
   static get playbackTarget() { return PlayerPanel.speaking ?? PlayerPanel.current; }
   private static commandPanel: PlayerPanel | undefined;
-  private static readonly viewType = 'markdownReadAloud.reader';
+  private static readonly viewType = 'markdownReadAloudLocal.reader';
   private static status: vscode.StatusBarItem | undefined;
 
   private readonly panel: vscode.WebviewPanel;
@@ -95,9 +78,6 @@ export class PlayerPanel {
   private disposables: vscode.Disposable[] = [];
   private disposed = false;
 
-  private engine: TtsEngine | null = null; // created lazily so an unselected engine is never instantiated
-  private engineId: EngineId = 'edge';
-  private supertonicFailureNotified = false;
 
   private docLocale = 'en-US';
   private activeLocale = 'en-US'; // language the manual voice/locale picker operates on
@@ -111,22 +91,14 @@ export class PlayerPanel {
   private isSelection = false;
   private lastLoad: any = null;
   private readyCount = 0;
-  private clipWords = new WeakMap<ArrayBuffer, WordCue[]>();
-
-  private generation = 0; // bumped on voice/lang/gender change to discard stale synths
   private manualMode = false;
   private cameraView = false;
   private cameraViewTransition = false;
   private cameraViewMaximizedGroup = false;
-  private hadSuccess = false; // have we ever gotten audio from Edge this session?
-  private edgeFellBack = false; // system voices only because Edge was unreachable
-
-  private cache = new AudioCache(MAX_CACHE_ENTRIES, MAX_CACHE_BYTES); // key: engine|voice|locale|cleanText
-  private inflight = new Map<string, Promise<void>>();
 
   /** Where the reader opens: a split column next to the document, or the active editor group. */
   private static openColumn(): vscode.ViewColumn {
-    const where = vscode.workspace.getConfiguration('markdownReadAloud').get<string>('openLocation', 'beside');
+    const where = vscode.workspace.getConfiguration('markdownReadAloudLocal').get<string>('openLocation', 'beside');
     return where === 'active' ? vscode.ViewColumn.Active : vscode.ViewColumn.Beside;
   }
 
@@ -172,7 +144,7 @@ export class PlayerPanel {
     this.panel = panel;
     this.context = context;
     this.extensionUri = context.extensionUri;
-    const cfg = vscode.workspace.getConfiguration('markdownReadAloud');
+    const cfg = vscode.workspace.getConfiguration('markdownReadAloudLocal');
     this.gender = cfg.get<Gender>('preferredGender', 'female');
     this.autoLang = cfg.get<boolean>('perParagraphLanguage', false);
     this.panel.webview.html = this.getHtml(this.panel.webview);
@@ -207,34 +179,15 @@ export class PlayerPanel {
 
   /** Render a document (or selection) into the reader and start it. */
   open(source: string, title: string, opts: OpenOptions = {}) {
-    const cfg = vscode.workspace.getConfiguration('markdownReadAloud');
+    const cfg = vscode.workspace.getConfiguration('markdownReadAloudLocal');
     this.manualMode = !!opts.manual;
     const fallback = cfg.get<string>('fallbackLanguage', 'en-US');
     const autoDetect = cfg.get<boolean>('autoDetectLanguage', true);
     this.gender = cfg.get<Gender>('preferredGender', 'female');
     this.autoLang = cfg.get<boolean>('perParagraphLanguage', false);
-    this.setEngine(this.resolveEngine(cfg));
-    this.supertonicFailureNotified = false;
-    if (!opts.review && !opts.manual && this.engineId === 'supertonic') {
-      // availability probe (no document text) so setup problems surface immediately
-      void this.hostEngine()
-        .warm('', '')
-        .catch((err: any) => void this.notifySupertonicFailure(String(err?.message || err)));
-    }
     this.docLocale = autoDetect ? detectLocale(source, fallback).locale : fallback;
     this.activeLocale = this.docLocale;
     this.currentVoice = pickVoice(this.docLocale, this.gender, this.overrides());
-    if (!opts.review && !opts.manual && this.engineId === 'edge') {
-      // Open the Edge connection while VS Code builds the reader webview (about
-      // 1.7 s), so the first sentence no longer waits for the handshake (about
-      // 0.5 s) on top. A failure here is left to the first synth, which retries
-      // the connection and falls back to the system voices as before.
-      void this.hostEngine().warm(this.currentVoice, this.docLocale).catch(() => undefined);
-    }
-    this.generation++;
-    this.hadSuccess = false;
-    this.edgeFellBack = false;
-    this.inflight.clear();
 
     this.docUri = opts.docUri;
     this.docTitle = title;
@@ -263,7 +216,7 @@ export class PlayerPanel {
       title,
       docKey,
       baseHref,
-      engine: this.engineId,
+      engine: 'browser',
       rate: cfg.get<number>('speed', 3),
       volume: cfg.get<number>('volume', 1),
       settings: {
@@ -337,9 +290,6 @@ export class PlayerPanel {
       case 'manualMode':
         this.manualMode = m.enabled === true;
         break;
-      case 'synth':
-        await this.provideSynth(m.id, String(m.text || ''), Number(m.gen) || 0, m.manual === true);
-        break;
       case 'setGender':
         this.changeGender(m.gender === 'male' ? 'male' : 'female');
         break;
@@ -368,137 +318,37 @@ export class PlayerPanel {
       case 'editSource':
         await this.revealSource(Number(m.line) || 1);
         break;
-      case 'exportAudio':
-        await exportDocumentAudio(this.docUri);
-        break;
       case 'noSystemVoice':
-        void this.notifyNoSystemVoice(String(m.lang || ''), !!m.anyVoices, m.error ? String(m.error) : '');
-        break;
-      // The Ko-fi entry at the bottom of the settings popover. The address is
-      // fixed here, the webview only asks for it to be opened.
-      case 'openSupport':
-        void vscode.env.openExternal(vscode.Uri.parse(KOFI_URL));
+        void vscode.window.showWarningMessage('Local speech paused. Check the installed voices in macOS Accessibility settings.');
         break;
       case 'persistPrefs':
         if (m.prefs && typeof m.prefs === 'object') {
           void this.context.globalState.update(PREFS_KEY, m.prefs);
         }
         break;
-      // The reader's "Read tables aloud" switch. Same setting as markdownReadAloud.tables,
+      // The reader's "Read tables aloud" switch. Same setting as markdownReadAloudLocal.tables,
       // so the export and the next document follow it.
       case 'setTables': {
         if (m.value !== 'read' && m.value !== 'skip') break;
         if (this.lastLoad) this.lastLoad.settings.tables = m.value; // an iframe reload resends it
-        await vscode.workspace.getConfiguration('markdownReadAloud').update('tables', m.value, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration('markdownReadAloudLocal').update('tables', m.value, vscode.ConfigurationTarget.Global);
         break;
       }
       case 'persistSpeed': {
         const n = Number(m.value);
         if (!Number.isFinite(n)) break;
         const v = Math.min(3.5, Math.max(0.5, n));
-        await vscode.workspace.getConfiguration('markdownReadAloud').update('speed', v, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration('markdownReadAloudLocal').update('speed', v, vscode.ConfigurationTarget.Global);
         break;
       }
       case 'persistVolume': {
         const n = Number(m.value);
         if (!Number.isFinite(n)) break;
         const v = Math.min(1, Math.max(0, n));
-        await vscode.workspace.getConfiguration('markdownReadAloud').update('volume', v, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration('markdownReadAloudLocal').update('volume', v, vscode.ConfigurationTarget.Global);
         break;
       }
     }
-  }
-
-  /** The configured engine is honored as-is — never silently substituted. */
-  private resolveEngine(cfg: vscode.WorkspaceConfiguration): EngineId {
-    const eng = cfg.get<string>('engine', 'edge');
-    return eng === 'browser' || eng === 'supertonic' ? eng : 'edge';
-  }
-
-  /** Switch the host-side engine, disposing the old one. */
-  private setEngine(id: EngineId) {
-    if (id === this.engineId) return;
-    this.engine?.dispose();
-    this.engine = null;
-    this.inflight.clear();
-    this.engineId = id;
-    this.supertonicFailureNotified = false;
-  }
-
-  private hostEngine(): TtsEngine {
-    if (!this.engine) {
-      this.engine = this.engineId === 'supertonic' ? new SupertonicHttpEngine() : new EdgeEngine();
-    }
-    return this.engine;
-  }
-
-  /**
-   * Fail-closed handling for the offline engine: synthesis stops, nothing is
-   * retried against an online service, and switching to Edge is a separate,
-   * explicit user action that warns text will leave the machine.
-   */
-  private async notifySupertonicFailure(detail: string) {
-    if (this.supertonicFailureNotified) return;
-    this.supertonicFailureNotified = true;
-    const retry = vscode.l10n.t('Retry');
-    const useBrowser = vscode.l10n.t('Use System Voices (offline)');
-    const useEdge = vscode.l10n.t('Use Edge Voices (online — sends text to Microsoft)');
-    const choice = await vscode.window.showErrorMessage(
-      vscode.l10n.t(
-        'Read Aloud: the local Supertonic server is unavailable ({0}). No document text was sent anywhere. Start it with "supertonic serve --host 127.0.0.1 --port 7788", then retry.',
-        detail
-      ),
-      retry,
-      useBrowser,
-      useEdge
-    );
-    if (this.disposed) return;
-    if (choice === retry) {
-      this.supertonicFailureNotified = false;
-      this.post({ type: 'control', action: 'playpause' });
-    } else if (choice === useBrowser) {
-      this.switchEngineExplicit('browser');
-    } else if (choice === useEdge) {
-      this.switchEngineExplicit('edge');
-    }
-  }
-
-  /** The reader paused because no system voice speaks the document's language, or the
-      voice failed twice in a row. Reading on with another language's voice is what
-      issue #5 reported, so say why it stopped instead. */
-  private async notifyNoSystemVoice(lang: string, anyVoices: boolean, error: string) {
-    // The code comes from the webview and can trace back to a free-text setting, so only
-    // a plain language code reaches the message. 'und' reads as "Unknown language".
-    const code = /^[a-z]{2,3}$/.test(lang) ? lang : 'und';
-    let name = code;
-    try {
-      name = new Intl.DisplayNames([vscode.env.language], { type: 'language' }).of(code) || code;
-    } catch {
-      /* no display names for this UI language: show the code */
-    }
-    // After the Edge fallback, pointing back to Edge would only repeat its failure.
-    const useEdge = vscode.l10n.t('Use Edge Voices (online — sends text to Microsoft)');
-    const actions = this.edgeFellBack ? [] : [useEdge];
-    const choice = await vscode.window.showWarningMessage(
-      error
-        ? vscode.l10n.t('Read Aloud: the system voice failed ({0}). Playback paused.', error)
-        : this.edgeFellBack
-          ? vscode.l10n.t('Read Aloud: Edge voices are unreachable and no system voice for {0} is installed. Add one in your system speech settings.', name)
-          : anyVoices
-            ? vscode.l10n.t('Read Aloud: no system voice for {0} is installed. Add one in your system speech settings or use Edge voices.', name)
-            : vscode.l10n.t('Read Aloud: no system voices are available on this computer. Use Edge voices to read aloud.'),
-      ...actions
-    );
-    if (this.disposed) return;
-    if (choice === useEdge) this.switchEngineExplicit('edge');
-  }
-
-  /** Explicit, user-chosen engine switch for this session (does not rewrite settings). */
-  private switchEngineExplicit(id: EngineId) {
-    this.setEngine(id);
-    this.edgeFellBack = false;
-    this.generation++;
-    this.post({ type: 'engineChanged', engine: id });
   }
 
   // ---- per-document resume -------------------------------------------------
@@ -529,7 +379,7 @@ export class PlayerPanel {
     if (PlayerPanel.current !== this) return;
     if (!PlayerPanel.status) {
       PlayerPanel.status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-      PlayerPanel.status.command = 'markdownReadAloud.togglePlayPause';
+      PlayerPanel.status.command = 'markdownReadAloudLocal.togglePlayPause';
       this.context.subscriptions.push(PlayerPanel.status);
     }
     const t = this.docTitle.length > 24 ? this.docTitle.slice(0, 23) + '…' : this.docTitle;
@@ -557,111 +407,11 @@ export class PlayerPanel {
 
   // ---- synthesis -------------------------------------------------------------
 
-  /** Synthesize one sentence on demand. The webview supplies the text, a stable id
-   *  and its load generation (echoed back so late audio from a previous doc is dropped). */
-  private async provideSynth(id: number, text: string, loadGen: number, manual: boolean) {
-    if (this.engineId === 'browser') return; // webview synthesizes locally
-    if (text.length > MAX_SYNTH_INPUT) {
-      // the webview targets ~sentence-sized chunks; anything this large is anomalous
-      this.post({ type: 'audioError', id, gen: loadGen });
-      return;
-    }
-    const cfg = vscode.workspace.getConfiguration('markdownReadAloud');
-    const clean = applyPronunciations(
-      normalizeForSpeech(text),
-      cfg.get<Record<string, string>>('pronunciations', {})
-    );
-    if (!clean) {
-      this.post({ type: 'audioError', id, gen: loadGen });
-      return;
-    }
-    // Each engine has its own hard input limit. Reject the oversized sentence
-    // here, so it is reported as one skipped sentence instead of surfacing as
-    // an unreachable-server dialog from the engine's own rejection.
-    if (this.engineId === 'supertonic' && clean.length > SUPERTONIC_MAX_INPUT_LENGTH) {
-      this.post({ type: 'audioError', id, gen: loadGen });
-      return;
-    }
-    let locale: string;
-    let voice: string;
-    if (this.autoLang) {
-      locale = detectReliableLocale(text) || this.docLocale;
-      voice = pickVoice(locale, this.gender, this.overrides());
-    } else {
-      locale = this.activeLocale;
-      voice = this.currentVoice;
-    }
-    // Supertonic voice styles (F1–F5/M1–M5) are a separate namespace — never
-    // hand it an Edge voice short name.
-    if (this.engineId === 'supertonic') voice = supertonicVoiceForGender(this.gender);
-    const key = `${this.engineId}|${voice}|${locale}|${clean}`;
-
-    const cached = this.cache.get(key);
-    if (cached) {
-      this.sendAudio(id, cached, loadGen, locale);
-      return;
-    }
-    const gen = this.generation;
-    if (this.inflight.has(key)) {
-      this.inflight.get(key)!.then(() => {
-        if (gen !== this.generation) return;
-        const ab = this.cache.get(key);
-        if (ab) this.sendAudio(id, ab, loadGen, locale);
-        else this.post({ type: 'audioError', id, gen: loadGen });
-      });
-      return;
-    }
-    const task = (async () => {
-      try {
-        const buf = await this.hostEngine().synth(clean, voice, locale);
-        const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-        const words = edgeWordCues.get(buf);
-        if (words) this.clipWords.set(ab, words);
-        this.hadSuccess = true;
-        this.cache.set(key, ab); // LRU, capped by entries and total bytes
-        if (gen === this.generation) this.sendAudio(id, ab, loadGen, locale);
-      } catch (err: any) {
-        if (gen !== this.generation) return;
-        if (manual || this.manualMode) {
-          this.post({ type: 'audioError', id, gen: loadGen });
-        } else if (this.engineId === 'supertonic') {
-          // Fail closed: hold playback, report, and never substitute an online engine.
-          // Pause rather than stop, because stop rewinds the reader to the first
-          // sentence and Retry would then restart the whole document.
-          this.post({ type: 'control', action: 'pause' });
-          this.post({ type: 'audioError', id, gen: loadGen });
-          void this.notifySupertonicFailure(String(err?.message || err));
-        } else if (this.engineId === 'edge' && !this.hadSuccess) {
-          this.setEngine('browser');
-          this.edgeFellBack = true;
-          vscode.window.showWarningMessage(
-            vscode.l10n.t(
-              'Read Aloud: Edge voices unreachable ({0}). Falling back to system voices (offline).',
-              String(err?.message || err)
-            )
-          );
-          this.post({ type: 'engineFallback', engine: 'browser' });
-        } else {
-          this.post({ type: 'audioError', id, gen: loadGen, message: String(err?.message || err) });
-        }
-      } finally {
-        this.inflight.delete(key);
-      }
-    })();
-    this.inflight.set(key, task);
-    await task;
-  }
-
-  private sendAudio(id: number, ab: ArrayBuffer, gen: number, locale: string) {
-    this.post({ type: 'audio', id, gen, locale, mime: this.hostEngine().mime, bytes: ab, words: this.clipWords.get(ab) });
-  }
-
   private overrides(): Record<string, string> {
-    return vscode.workspace.getConfiguration('markdownReadAloud').get<Record<string, string>>('voiceOverrides', {});
+    return vscode.workspace.getConfiguration('markdownReadAloudLocal').get<Record<string, string>>('voiceOverrides', {});
   }
 
   private invalidateAndRefresh() {
-    this.generation++;
     this.post({ type: 'voiceUi', ...this.voiceUiPayload() });
   }
 
@@ -672,7 +422,7 @@ export class PlayerPanel {
       this.currentVoice = pickVoice(this.activeLocale, this.gender, this.overrides());
     }
     void vscode.workspace
-      .getConfiguration('markdownReadAloud')
+      .getConfiguration('markdownReadAloudLocal')
       .update('perParagraphLanguage', on, vscode.ConfigurationTarget.Global);
     this.invalidateAndRefresh();
   }
@@ -681,7 +431,7 @@ export class PlayerPanel {
     this.gender = gender;
     if (!this.autoLang) this.currentVoice = pickVoice(this.activeLocale, gender, this.overrides());
     void vscode.workspace
-      .getConfiguration('markdownReadAloud')
+      .getConfiguration('markdownReadAloudLocal')
       .update('preferredGender', gender, vscode.ConfigurationTarget.Global);
     this.invalidateAndRefresh();
   }
@@ -821,7 +571,7 @@ export class PlayerPanel {
     const csp = [
       `default-src 'none'`,
       `media-src blob: data:`,
-      `img-src ${webview.cspSource} https: blob: data:`,
+      `img-src data:`,
       `style-src ${webview.cspSource} 'unsafe-inline'`,
       `script-src 'nonce-${n}'`,
       `font-src ${webview.cspSource}`,
@@ -858,7 +608,6 @@ export class PlayerPanel {
     }
     if (PlayerPanel.commandPanel === this) PlayerPanel.commandPanel = undefined;
     if (PlayerPanel.speaking === this) PlayerPanel.speaking = undefined;
-    this.engine?.dispose();
     this.panel.dispose();
     while (this.disposables.length) this.disposables.pop()?.dispose();
   }

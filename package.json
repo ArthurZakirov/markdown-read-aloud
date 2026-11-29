@@ -1,7 +1,7 @@
 {
-  "name": "markdown-read-aloud-recording",
-  "displayName": "Markdown Read Aloud — Recording",
-  "description": "Read Markdown files aloud with free, high-quality neural voices — no API key, no sign-up. Text-to-speech (TTS) with automatic language detection across 75 languages, live 0.5×–3.5× speed, read from cursor/selection/heading, and sentence highlighting. Great for proofreading and listening to docs and READMEs.",
+  "name": "markdown-read-aloud-local",
+  "displayName": "Markdown Read Aloud — Local",
+  "description": "Read Markdown with installed macOS voices. Offline playback and word highlighting.",
   "version": "1.19.12",
   "publisher": "ArthurZakirov",
   "license": "MIT",
@@ -57,6 +57,9 @@
     "document reader"
   ],
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true }
+  },
   "l10n": "./l10n",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -74,131 +77,102 @@
   "contributes": {
     "customEditors": [
       {
-        "viewType": "markdownReadAloud.reviewEditor",
-        "displayName": "Markdown Review",
+        "viewType": "markdownReadAloudLocal.reviewEditor",
+        "displayName": "Markdown Review (Local)",
         "selector": [
           {
             "filenamePattern": "*.md"
           }
         ],
-        "priority": "option"
+        "priority": "default"
       }
     ],
     "commands": [
       {
-        "command": "markdownReadAloud.review",
+        "command": "markdownReadAloudLocal.review",
         "title": "Review Markdown",
         "icon": "$(book)"
       },
       {
-        "command": "markdownReadAloud.record",
+        "command": "markdownReadAloudLocal.record",
         "title": "Read Aloud: Open Manual Sentence Mode"
       },
       {
-        "command": "markdownReadAloud.readDocument",
+        "command": "markdownReadAloudLocal.readDocument",
         "title": "%cmd.readDocument.title%",
         "icon": "$(unmute)"
       },
       {
-        "command": "markdownReadAloud.readFromCursor",
+        "command": "markdownReadAloudLocal.readFromCursor",
         "title": "%cmd.readFromCursor.title%"
       },
       {
-        "command": "markdownReadAloud.readSelection",
+        "command": "markdownReadAloudLocal.readSelection",
         "title": "%cmd.readSelection.title%"
       },
       {
-        "command": "markdownReadAloud.togglePlayPause",
+        "command": "markdownReadAloudLocal.togglePlayPause",
         "title": "%cmd.togglePlayPause.title%"
       },
       {
-        "command": "markdownReadAloud.stop",
+        "command": "markdownReadAloudLocal.stop",
         "title": "%cmd.stop.title%"
       },
       {
-        "command": "markdownReadAloud.openPlayer",
+        "command": "markdownReadAloudLocal.openPlayer",
         "title": "%cmd.openPlayer.title%"
-      },
-      {
-        "command": "markdownReadAloud.exportAudio",
-        "title": "%cmd.exportAudio.title%",
-        "icon": "$(cloud-download)"
-      },
-      {
-        "command": "markdownReadAloud.checkSupertonic",
-        "title": "%cmd.checkSupertonic.title%"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "markdownReadAloud.review",
+          "command": "markdownReadAloudLocal.review",
           "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
           "group": "navigation@0"
         },
         {
-          "command": "markdownReadAloud.readDocument",
+          "command": "markdownReadAloudLocal.readDocument",
           "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
           "group": "navigation@1"
-        },
-        {
-          "command": "markdownReadAloud.exportAudio",
-          "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
-          "group": "navigation@2"
         }
       ],
-      "explorer/context": [
-        {
-          "command": "markdownReadAloud.exportAudio",
-          "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
-          "group": "navigation@9"
-        }
-      ],
+      "explorer/context": [],
       "editor/context": [
         {
-          "command": "markdownReadAloud.readFromCursor",
+          "command": "markdownReadAloudLocal.readFromCursor",
           "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/ && !editorHasSelection",
           "group": "navigation@9"
         },
         {
-          "command": "markdownReadAloud.readSelection",
+          "command": "markdownReadAloudLocal.readSelection",
           "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/ && editorHasSelection",
           "group": "navigation@9"
-        },
-        {
-          "command": "markdownReadAloud.exportAudio",
-          "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/",
-          "group": "navigation@10"
         }
       ],
       "commandPalette": [
         {
-          "command": "markdownReadAloud.readDocument",
+          "command": "markdownReadAloudLocal.readDocument",
           "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/"
         },
         {
-          "command": "markdownReadAloud.readFromCursor",
+          "command": "markdownReadAloudLocal.readFromCursor",
           "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/"
         },
         {
-          "command": "markdownReadAloud.readSelection",
+          "command": "markdownReadAloudLocal.readSelection",
           "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/"
-        },
-        {
-          "command": "markdownReadAloud.exportAudio",
-          "when": "resourceLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "markdownReadAloud.readFromCursor",
+        "command": "markdownReadAloudLocal.readFromCursor",
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
         "when": "editorLangId =~ /^(markdown|prompt|instructions|chatagent|chatmode|skill)$/ && editorTextFocus"
       },
       {
-        "command": "markdownReadAloud.togglePlayPause",
+        "command": "markdownReadAloudLocal.togglePlayPause",
         "key": "ctrl+alt+space",
         "mac": "cmd+alt+space"
       }
@@ -206,74 +180,41 @@
     "configuration": {
       "title": "%config.title%",
       "properties": {
-        "markdownReadAloud.engine": {
-          "type": "string",
-          "enum": [
-            "edge",
-            "supertonic",
-            "browser"
-          ],
-          "enumDescriptions": [
-            "%config.engine.enum.edge%",
-            "%config.engine.enum.supertonic%",
-            "%config.engine.enum.browser%"
-          ],
-          "default": "edge",
-          "scope": "application",
-          "markdownDescription": "%config.engine.description%"
-        },
-        "markdownReadAloud.preferredGender": {
-          "type": "string",
-          "enum": [
-            "female",
-            "male"
-          ],
-          "default": "female",
-          "description": "%config.preferredGender.description%"
-        },
-        "markdownReadAloud.speed": {
+        "markdownReadAloudLocal.speed": {
           "type": "number",
           "default": 3,
           "minimum": 0.5,
           "maximum": 3.5,
           "description": "%config.speed.description%"
         },
-        "markdownReadAloud.volume": {
+        "markdownReadAloudLocal.volume": {
           "type": "number",
           "default": 1,
           "minimum": 0,
           "maximum": 1,
           "description": "%config.volume.description%"
         },
-        "markdownReadAloud.autoDetectLanguage": {
+        "markdownReadAloudLocal.autoDetectLanguage": {
           "type": "boolean",
           "default": true,
           "description": "%config.autoDetectLanguage.description%"
         },
-        "markdownReadAloud.perParagraphLanguage": {
+        "markdownReadAloudLocal.perParagraphLanguage": {
           "type": "boolean",
           "default": false,
           "description": "%config.perParagraphLanguage.description%"
         },
-        "markdownReadAloud.fallbackLanguage": {
+        "markdownReadAloudLocal.fallbackLanguage": {
           "type": "string",
           "default": "en-US",
           "description": "%config.fallbackLanguage.description%"
         },
-        "markdownReadAloud.voiceOverrides": {
-          "type": "object",
-          "default": {},
-          "markdownDescription": "%config.voiceOverrides.description%",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "markdownReadAloud.announceHeadings": {
+        "markdownReadAloudLocal.announceHeadings": {
           "type": "boolean",
           "default": false,
           "description": "%config.announceHeadings.description%"
         },
-        "markdownReadAloud.codeBlocks": {
+        "markdownReadAloudLocal.codeBlocks": {
           "type": "string",
           "enum": [
             "skip",
@@ -288,7 +229,7 @@
           "default": "announce",
           "description": "%config.codeBlocks.description%"
         },
-        "markdownReadAloud.tables": {
+        "markdownReadAloudLocal.tables": {
           "type": "string",
           "enum": [
             "skip",
@@ -297,12 +238,12 @@
           "default": "skip",
           "description": "%config.tables.description%"
         },
-        "markdownReadAloud.highlightWhileReading": {
+        "markdownReadAloudLocal.highlightWhileReading": {
           "type": "boolean",
           "default": true,
           "description": "%config.highlightWhileReading.description%"
         },
-        "markdownReadAloud.openLocation": {
+        "markdownReadAloudLocal.openLocation": {
           "type": "string",
           "enum": [
             "beside",
@@ -314,28 +255,6 @@
           ],
           "default": "beside",
           "description": "%config.openLocation.description%"
-        },
-        "markdownReadAloud.exportFolder": {
-          "type": "string",
-          "default": "",
-          "scope": "application",
-          "markdownDescription": "%config.exportFolder.description%"
-        },
-        "markdownReadAloud.exportConcurrency": {
-          "type": "number",
-          "default": 4,
-          "minimum": 1,
-          "maximum": 8,
-          "scope": "application",
-          "description": "%config.exportConcurrency.description%"
-        },
-        "markdownReadAloud.pronunciations": {
-          "type": "object",
-          "default": {},
-          "markdownDescription": "%config.pronunciations.description%",
-          "additionalProperties": {
-            "type": "string"
-          }
         }
       }
     }
@@ -380,5 +299,8 @@
   },
   "overrides": {
     "@azure/msal-node": "^7.1.0"
-  }
+  },
+  "extensionKind": [
+    "ui"
+  ]
 }

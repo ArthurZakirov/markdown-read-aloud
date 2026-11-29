@@ -1,13 +1,10 @@
 import * as vscode from 'vscode';
 import { PlayerPanel } from './player/playerPanel';
-import { SupertonicHttpEngine } from './engines/supertonicHttpEngine';
 import { titleFor } from './reader';
-import { exportDocumentAudio } from './export/exportAudio';
-import { showUpdateNote } from './updateNote';
 
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(vscode.window.registerCustomEditorProvider(
-    'markdownReadAloud.reviewEditor',
+    'markdownReadAloudLocal.reviewEditor',
     {
       async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel) {
         PlayerPanel.openReviewEditor(context, document, panel);
@@ -19,45 +16,19 @@ export function activate(context: vscode.ExtensionContext) {
   const reg = (id: string, fn: (...a: any[]) => any) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));
 
-  reg('markdownReadAloud.readDocument', (uriArg?: vscode.Uri) => readDocument(context, uriArg));
-  reg('markdownReadAloud.review', (uri?: vscode.Uri) => readDocument(context, uri, false, true));
-  reg('markdownReadAloud.record', () => readDocument(context, undefined, true));
-  reg('markdownReadAloud.readFromCursor', () => readFromCursor(context));
-  reg('markdownReadAloud.readSelection', () => readSelection(context));
-  reg('markdownReadAloud.stop', () => PlayerPanel.playbackTarget?.control('stop'));
-  reg('markdownReadAloud.togglePlayPause', () => {
+  reg('markdownReadAloudLocal.readDocument', (uriArg?: vscode.Uri) => readDocument(context, uriArg));
+  reg('markdownReadAloudLocal.review', (uri?: vscode.Uri) => readDocument(context, uri, false, true));
+  reg('markdownReadAloudLocal.record', () => readDocument(context, undefined, true));
+  reg('markdownReadAloudLocal.readFromCursor', () => readFromCursor(context));
+  reg('markdownReadAloudLocal.readSelection', () => readSelection(context));
+  reg('markdownReadAloudLocal.stop', () => PlayerPanel.playbackTarget?.control('stop'));
+  reg('markdownReadAloudLocal.togglePlayPause', () => {
     if (PlayerPanel.playbackTarget) PlayerPanel.playbackTarget.control('playpause');
     else vscode.window.showInformationMessage(vscode.l10n.t('Read Aloud: no active player. Run "Read Aloud: Read Document" to start.'));
   });
-  reg('markdownReadAloud.openPlayer', () => readDocument(context, undefined, false, true));
-  reg('markdownReadAloud.exportAudio', (uriArg?: vscode.Uri) => exportDocumentAudio(uriArg));
-  reg('markdownReadAloud.checkSupertonic', () => checkSupertonic());
-  void showUpdateNote(context);
+  reg('markdownReadAloudLocal.openPlayer', () => readDocument(context, undefined, false, true));
 }
 
-/** Verify the local Supertonic server is reachable. Sends no document text. */
-async function checkSupertonic() {
-  const engine = new SupertonicHttpEngine();
-  try {
-    const info = await engine.health();
-    vscode.window.showInformationMessage(
-      vscode.l10n.t(
-        'Read Aloud: local Supertonic server is running (version {0}, {1} voice styles loaded). No document text was sent.',
-        String(info.version ?? 'unknown'),
-        String(info.voices_loaded ?? 0)
-      )
-    );
-  } catch (err: any) {
-    vscode.window.showErrorMessage(
-      vscode.l10n.t(
-        'Read Aloud: no local Supertonic server at 127.0.0.1:7788 ({0}). Install it with "pip install supertonic[serve]" and start it with "supertonic serve --host 127.0.0.1 --port 7788".',
-        String(err?.message || err)
-      )
-    );
-  } finally {
-    engine.dispose();
-  }
-}
 
 async function resolveDocument(uriArg?: vscode.Uri): Promise<vscode.TextDocument | undefined> {
   if (uriArg) {
@@ -89,7 +60,7 @@ async function readDocument(context: vscode.ExtensionContext, uriArg?: vscode.Ur
   const doc = await resolveDocument(uriArg);
   if (!doc) return;
   if (!manual && /\.md$/i.test(doc.uri.path)) {
-    const viewType = 'markdownReadAloud.reviewEditor';
+    const viewType = 'markdownReadAloudLocal.reviewEditor';
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
     if ((input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText) &&
         input.uri.toString() === doc.uri.toString()) {
