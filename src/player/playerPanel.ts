@@ -220,7 +220,7 @@ export class PlayerPanel {
       volume: cfg.get<number>('volume', 1),
       settings: {
         codeBlocks: cfg.get<string>('codeBlocks', 'announce'),
-        tables: cfg.get<string>('tables', 'skip'),
+        tables: cfg.get<string>('tables', 'read'),
         announceHeadings: cfg.get<boolean>('announceHeadings', false),
         highlight: cfg.get<boolean>('highlightWhileReading', true),
       },

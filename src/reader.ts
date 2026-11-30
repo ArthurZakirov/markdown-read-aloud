@@ -29,7 +29,7 @@ export function buildJob(opts: BuildOptions): ReadJob | undefined {
   // 2) process markdown into speakable blocks
   const res = processMarkdown(opts.source, {
     codeBlocks: cfg.get('codeBlocks', 'announce') as 'skip' | 'announce' | 'read',
-    tables: cfg.get('tables', 'skip') as 'skip' | 'read',
+    tables: cfg.get('tables', 'read') as 'skip' | 'read',
     announceHeadings: cfg.get('announceHeadings', false),
     lang: locale.split('-')[0],
   });

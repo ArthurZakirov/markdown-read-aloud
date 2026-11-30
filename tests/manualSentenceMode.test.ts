@@ -86,6 +86,14 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
   return { key, element, requests, lastRequest, reply, players, send, utterances, messages };
 }
 
+test('default playback speaks table headers and cells in row order', t => {
+  const markdown = 'Before.\n\n| Fruit | Count |\n| --- | --- |\n| **Apples** | 2 |\n| Pears | 3 |\n\nAfter.';
+  const r = reader(t, markdown, 'browser', true, true);
+  r.key('Space');
+  assert.deepEqual(r.messages.filter(m => m.type === 'nativeSpeak').map(m => m.text),
+    ['Before. Fruit Count Apples 2 Pears 3 After.']);
+});
+
 test('Space starts one native utterance across English bullets and pauses without restarting it', t => {
   const r = reader(t, '- Alpha beta.\n- Gamma delta.', 'browser', true, true);
   r.key('Space');

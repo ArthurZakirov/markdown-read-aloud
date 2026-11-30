@@ -67,7 +67,7 @@
     idx: 0, playing: false, rate: 1, volume: 1, lastVol: 1, muted: false,
     engine: 'edge', autoLang: true, following: true,
     font: 'serif', theme: 'auto', comfort: 'cozy', ambient: false, badges: false,
-    settings: { codeBlocks: 'announce', tables: 'skip', announceHeadings: false, highlight: true },
+    settings: { codeBlocks: 'announce', tables: 'read', announceHeadings: false, highlight: true },
     sleep: null, // null | {mode:'section', boundary} | {mode:'timer', until, id}
     ended: false,
   };
@@ -1547,7 +1547,7 @@
     state.rate = typeof m.rate === 'number' ? m.rate : 1;
     state.volume = typeof m.volume === 'number' ? m.volume : 1;
     state.lastVol = state.volume || 1; state.muted = false;
-    state.settings = Object.assign({ codeBlocks:'announce', tables:'skip', announceHeadings:false, highlight:true }, m.settings || {});
+    state.settings = Object.assign({ codeBlocks:'announce', tables:'read', announceHeadings:false, highlight:true }, m.settings || {});
     document.body.classList.toggle('no-highlight', !state.settings.highlight);
     $('tables-t').checked = state.settings.tables === 'read';
     applyPrefs(m.prefs);
