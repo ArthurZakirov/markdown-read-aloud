@@ -7,6 +7,7 @@ import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Gender } from '../types';
 import { renderMarkdownHtml } from '../markdown/render';
+import { parseLink } from '../markdown/parseLink';
 import { detectLocale } from '../languageDetector';
 import {
   allCuratedLocales,
@@ -274,13 +275,26 @@ export class PlayerPanel {
 
   private async onMessage(m: any) {
     switch (m?.type) {
-      case 'openLocalLink': {
-        if (this.docUri?.scheme !== 'file' || this.docUri.authority || typeof m.path !== 'string') break;
+      case 'openReaderLink': {
+        if (typeof m.path !== 'string') break;
+        const link = parseLink(m.path);
+        if (!link) break;
         try {
-          const file = decodeURIComponent(m.path);
-          if (!/\.md$/i.test(file) || /[\\\x00-\x1f]|^\/\/|^[a-z][a-z\d+.-]*:/i.test(file)) break;
-          await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(resolve(dirname(this.docUri.fsPath), file)), 'markdownReadAloudLocal.reviewEditor');
-        } catch { void vscode.window.showWarningMessage('Could not open the linked local Markdown file.'); }
+          if (link.kind === 'external') {
+            await vscode.env.openExternal(vscode.Uri.parse(link.url));
+            break;
+          }
+          if (this.docUri?.scheme !== 'file' || this.docUri.authority) break;
+          const uri = vscode.Uri.file(resolve(dirname(this.docUri.fsPath), link.file));
+          if (link.line) {
+            const pos = new vscode.Position(link.line - 1, 0);
+            await vscode.window.showTextDocument(uri, {selection: new vscode.Range(pos, pos)});
+          } else if (/\.md$/i.test(link.file)) {
+            await vscode.commands.executeCommand('vscode.openWith', uri, 'markdownReadAloudLocal.reviewEditor');
+          } else {
+            await vscode.commands.executeCommand('vscode.open', uri);
+          }
+        } catch { void vscode.window.showWarningMessage('Could not open the linked destination.'); }
         break;
       }
       case 'localImage': {

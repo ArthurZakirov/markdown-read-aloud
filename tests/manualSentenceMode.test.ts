@@ -86,6 +86,19 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
   return { key, element, requests, lastRequest, reply, players, send, utterances, messages };
 }
 
+test('Cmd-click follows standalone and inline links after sentence segmentation', t => {
+  const r = reader(t, '[File](file.txt#L2)\n\nVisit [site](https://example.org) now.', 'browser', true, true);
+  const doc = r.element('doc');
+  const links = doc.querySelectorAll('a');
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    link.dispatchEvent(new doc.ownerDocument.defaultView!.MouseEvent('click', {bubbles:true, metaKey:true, cancelable:true}));
+  }
+  assert.deepEqual(r.messages.filter(m => m.type === 'openReaderLink').map(m => (m as any).path),
+    ['file.txt#L2', 'https://example.org']);
+  assert.equal(r.messages.some(m => m.type === 'nativeSpeak'), false);
+});
+
 test('default playback speaks table headers and cells in row order', t => {
   const markdown = 'Before.\n\n| Fruit | Count |\n| --- | --- |\n| **Apples** | 2 |\n| Pears | 3 |\n\nAfter.';
   const r = reader(t, markdown, 'browser', true, true);

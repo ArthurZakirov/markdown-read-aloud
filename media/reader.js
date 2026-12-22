@@ -367,7 +367,10 @@
       range.setStart(sn, so); range.setEnd(en, eo);
       const span = document.createElement('span');
       span.className = 'seg'; span.dataset.seg = String(SEG_SEQ);
-      span.appendChild(range.cloneContents());
+      // cloneContents omits the enclosing anchor when the entire sentence is a link.
+      const link = sn.parentElement.closest('a[data-reader-link]');
+      const container = link && link.contains(en) ? span.appendChild(link.cloneNode(false)) : span;
+      container.appendChild(range.cloneContents());
       const tts = s.segment.replace(/\s+/g, ' ').trim();
       const lang = detectLang(s.segment) || base;
       span.dataset.lang = lang;
@@ -1711,11 +1714,15 @@
   applyTheme(); applyFont(); applyComfort(); applyAmbient(); applyBadgesPref(); applyRate(); applyVolume();
   // sentence click → read from there; Alt+Click → open the source line in the editor
   document.addEventListener('click', (e) => {
-    const localLink = e.target.closest?.('a[data-local-link]');
-    if (localLink && !e.altKey) {
+    const link = e.target.closest?.('a[data-reader-link]');
+    if (link) {
       e.preventDefault();
-      post({type:'openLocalLink', path:localLink.dataset.localLink});
-      return;
+      const path = link.dataset.readerLink;
+      const localMarkdown = /\.md$/i.test(path) && !/^[a-z][a-z\d+.-]*:/i.test(path);
+      if (!e.altKey && (e.metaKey || e.ctrlKey || localMarkdown)) {
+        post({type:'openReaderLink', path});
+        return;
+      }
     }
     const seg = e.target.closest && e.target.closest('.seg'); if (!seg) return;
     if (e.altKey) {

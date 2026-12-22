@@ -7,6 +7,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
+import { parseLink } from './parseLink';
 
 /**
  * Render Markdown to a clean, sanitized HTML string for the reader webview.
@@ -30,11 +31,11 @@ function rehypeSourceLines() {
     visit(tree, 'element', (node: any) => {
       if (node.tagName === 'a' && !String(node.properties?.href ?? '').startsWith('#')) {
         const destination = String(node.properties.href ?? '');
-        if (/\.md$/i.test(destination) && !/^[a-z][a-z\d+.-]*:|^[/\\]{2}/i.test(destination)) {
-          node.properties.dataLocalLink = destination;
+        if (parseLink(destination)) {
+          node.properties.dataReaderLink = destination;
+          node.properties.title ??= destination;
           node.properties.href = '#';
         } else {
-          node.properties.title = 'Destination (offline): ' + destination;
           delete node.properties.href;
         }
       }
@@ -61,7 +62,7 @@ const schema = {
   protocols: {...defaultSchema.protocols, src: [...(defaultSchema.protocols?.src ?? []), 'data']},
   attributes: {
     ...defaultSchema.attributes,
-    a: [...(defaultSchema.attributes?.a ?? []), 'dataLocalLink'],
+    a: [...(defaultSchema.attributes?.a ?? []), 'dataReaderLink'],
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'dataLine'],
   },
 };

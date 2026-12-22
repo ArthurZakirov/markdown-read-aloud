@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLocalImage } from '../src/player/localImage';
 import { renderMarkdownHtml } from '../src/markdown/render';
+import { parseLink } from '../src/markdown/parseLink';
 
 test('loads a local image and refuses external URLs and symlinks outside the document roots', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'reader-images-'));
@@ -20,16 +21,25 @@ test('loads a local image and refuses external URLs and symlinks outside the doc
   }
 });
 
-test('remote links retain their label without a navigation target', () => {
+test('remote links retain their destination without direct webview navigation', () => {
   const html = renderMarkdownHtml('[documentation](https://example.org) and [section](#section)');
   assert.match(html, />documentation<\/a>/);
   assert.doesNotMatch(html, /href="https:/);
-  assert.match(html, /title="Destination \(offline\): https:\/\/example.org"/);
+  assert.match(html, /data-reader-link="https:\/\/example.org"/);
   assert.match(html, /href="#section"/);
 });
 
 test('embedded raster images survive sanitization and local Markdown links use reader navigation', () => {
   const html = renderMarkdownHtml('<img src="data:image/png;base64,iVBORw0KGgo=">\n\n[Notes](notes.md)');
   assert.match(html, /src="data:image\/png;base64,iVBORw0KGgo="/);
-  assert.match(html, /data-local-link="notes.md"/);
+  assert.match(html, /data-reader-link="notes.md"/);
+});
+
+test('reader links decode files and reject unsafe schemes and network paths', () => {
+  assert.deepEqual(parseLink('../test%20file.ts#L2'), {kind:'file', file:'../test file.ts', line:2});
+  assert.deepEqual(parseLink('file:///tmp/a.txt'), {kind:'file', file:'/tmp/a.txt', line:undefined});
+  for (const path of ['command:run', 'javascript:alert(1)', 'data:text/html,test', '//host/path', '%2F%2Fhost', '%ZZ']) {
+    assert.equal(parseLink(path), undefined);
+    assert.doesNotMatch(renderMarkdownHtml('[bad](' + path + ')'), /data-reader-link/);
+  }
 });
