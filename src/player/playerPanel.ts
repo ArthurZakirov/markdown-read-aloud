@@ -276,8 +276,8 @@ export class PlayerPanel {
   private async onMessage(m: any) {
     switch (m?.type) {
       case 'openReaderLink': {
-        if (typeof m.path !== 'string') break;
-        const link = parseLink(m.path);
+        if (typeof m.destination !== 'string') break;
+        const link = parseLink(m.destination);
         if (!link) break;
         try {
           if (link.kind === 'external') {

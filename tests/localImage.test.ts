@@ -38,8 +38,8 @@ test('embedded raster images survive sanitization and local Markdown links use r
 test('reader links decode files and reject unsafe schemes and network paths', () => {
   assert.deepEqual(parseLink('../test%20file.ts#L2'), {kind:'file', file:'../test file.ts', line:2});
   assert.deepEqual(parseLink('file:///tmp/a.txt'), {kind:'file', file:'/tmp/a.txt', line:undefined});
-  for (const path of ['command:run', 'javascript:alert(1)', 'data:text/html,test', '//host/path', '%2F%2Fhost', '%ZZ']) {
-    assert.equal(parseLink(path), undefined);
-    assert.doesNotMatch(renderMarkdownHtml('[bad](' + path + ')'), /data-reader-link/);
+  for (const destination of ['command:run', 'javascript:alert(1)', 'data:text/html,test', '//host/path', '%2F%2Fhost', '%ZZ']) {
+    assert.equal(parseLink(destination), undefined);
+    assert.doesNotMatch(renderMarkdownHtml('[bad](' + destination + ')'), /data-reader-link/);
   }
 });

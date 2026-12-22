@@ -1717,10 +1717,10 @@
     const link = e.target.closest?.('a[data-reader-link]');
     if (link) {
       e.preventDefault();
-      const path = link.dataset.readerLink;
-      const localMarkdown = /\.md$/i.test(path) && !/^[a-z][a-z\d+.-]*:/i.test(path);
+      const destination = link.dataset.readerLink;
+      const localMarkdown = /\.md$/i.test(destination) && !/^[a-z][a-z\d+.-]*:/i.test(destination);
       if (!e.altKey && (e.metaKey || e.ctrlKey || localMarkdown)) {
-        post({type:'openReaderLink', path});
+        post({type:'openReaderLink', destination});
         return;
       }
     }

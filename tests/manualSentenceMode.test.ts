@@ -18,7 +18,7 @@ function reader(t: TestContext, markdown: string, engine = 'edge', review = fals
   const dom = new JSDOM('<div id="app"></div>', { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
-  const messages: { type: string; id: number; gen: number; text: string }[] = [];
+  const messages: { type: string; id: number; gen: number; text: string; destination?: string }[] = [];
   const players: FakeAudio[] = [];
   const utterances: SpeechSynthesisUtterance[] = [];
   let speaking = false;
@@ -94,7 +94,7 @@ test('Cmd-click follows standalone and inline links after sentence segmentation'
   for (const link of links) {
     link.dispatchEvent(new doc.ownerDocument.defaultView!.MouseEvent('click', {bubbles:true, metaKey:true, cancelable:true}));
   }
-  assert.deepEqual(r.messages.filter(m => m.type === 'openReaderLink').map(m => (m as any).path),
+  assert.deepEqual(r.messages.filter(m => m.type === 'openReaderLink').map(m => m.destination),
     ['file.txt#L2', 'https://example.org']);
   assert.equal(r.messages.some(m => m.type === 'nativeSpeak'), false);
 });

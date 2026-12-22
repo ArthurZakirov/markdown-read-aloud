@@ -11,7 +11,9 @@ export function parseLink(value: string) {
     const file = /^file:\/\/\//i.test(path)
       ? fileURLToPath(path)
       : decodeURIComponent(path.split('?')[0]);
+
     if (!file || /[\x00-\x1f\\]|^\/\/|^[a-z][a-z\d+.-]*:/i.test(file)) return;
+
     const line = Number(/^L([1-9]\d*)/i.exec(fragment ?? '')?.[1]);
     return { kind: 'file' as const, file, line: Number.isSafeInteger(line) ? line : undefined };
   } catch {
